@@ -1,8 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, GitBranch, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Link2,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import type { RemoteRepo } from "../lib/types";
-import { parseRemoteRepo } from "../lib/auth";
+import { detectRepoProvider, parseRemoteRepo } from "../lib/auth";
+import { ProviderIcon } from "../components/ProviderIcons";
 
 type Props = {
   busy?: boolean;
@@ -29,6 +37,8 @@ export function RepoConnectView({
   const [repos, setRepos] = useState<RemoteRepo[]>(initialRepos);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  const liveProvider = useMemo(() => detectRepoProvider(url), [url]);
+
   const addRepo = () => {
     const parsed = parseRemoteRepo(url);
     if (!parsed) {
@@ -53,7 +63,7 @@ export function RepoConnectView({
   return (
     <div className="onboarding-screen">
       <motion.div
-        className="onboarding-card"
+        className="onboarding-card repo-card"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
@@ -65,13 +75,13 @@ export function RepoConnectView({
           <span className="title">stillk-lens · connect repos</span>
         </div>
 
-        <div className="onboarding-body">
-          <div className="logo-row">
+        <div className="onboarding-body repo-body">
+          <div className="login-hero">
             <div className="brand-mark">
-              <GitBranch size={14} />
+              <Link2 size={14} />
             </div>
             <div>
-              <strong>Repositórios remotos</strong>
+              <strong>Conectar repositórios</strong>
               <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>
                 github · bitbucket · gitlab
               </div>
@@ -82,29 +92,50 @@ export function RepoConnectView({
             Aponte o <span className="accent">código</span>
           </h2>
           <p className="lede">
-            Cole a URL do repo antes de criar o workspace. Você ainda pode
-            abrir pastas locais depois.
+            Cole a URL do remoto. Detectamos o provedor e deixamos pronto para o
+            workspace — pastas locais você abre depois.
           </p>
 
-          <div className="repo-connect-row">
-            <div className="field" style={{ flex: 1, margin: 0 }}>
+          <div className="repo-host-pills" aria-hidden>
+            <span>
+              <ProviderIcon provider="github" size={14} /> GitHub
+            </span>
+            <span>
+              <ProviderIcon provider="bitbucket" size={14} /> Bitbucket
+            </span>
+            <span>
+              <ProviderIcon provider="gitlab" size={14} /> GitLab
+            </span>
+          </div>
+
+          <div className="repo-composer">
+            <div className="repo-composer-field">
               <label htmlFor="repo-url">URL do repositório</label>
-              <input
-                id="repo-url"
-                value={url}
-                onChange={(e) => {
-                  setUrl(e.target.value);
-                  setLocalError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addRepo();
-                  }
-                }}
-                placeholder="https://github.com/org/app"
-                disabled={busy}
-              />
+              <div className="repo-input-shell">
+                <span className="repo-input-icon">
+                  {liveProvider ? (
+                    <ProviderIcon provider={liveProvider} size={18} />
+                  ) : (
+                    <Sparkles size={16} />
+                  )}
+                </span>
+                <input
+                  id="repo-url"
+                  value={url}
+                  onChange={(e) => {
+                    setUrl(e.target.value);
+                    setLocalError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addRepo();
+                    }
+                  }}
+                  placeholder="https://github.com/org/app"
+                  disabled={busy}
+                />
+              </div>
             </div>
             <button
               type="button"
@@ -118,11 +149,17 @@ export function RepoConnectView({
           </div>
 
           {repos.length > 0 ? (
-            <ul className="repo-link-list">
-              {repos.map((repo) => (
-                <li key={repo.id}>
+            <ul className="repo-link-list polished">
+              {repos.map((repo, index) => (
+                <motion.li
+                  key={repo.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.04 }}
+                >
                   <div className="repo-link-meta">
-                    <span className="badge accent">
+                    <span className={`repo-provider-chip ${repo.provider}`}>
+                      <ProviderIcon provider={repo.provider} size={16} />
                       {providerBadge(repo.provider)}
                     </span>
                     <div>
@@ -149,16 +186,20 @@ export function RepoConnectView({
                   >
                     <Trash2 size={14} />
                   </button>
-                </li>
+                </motion.li>
               ))}
             </ul>
           ) : (
-            <div className="repo-drop" style={{ marginTop: "1rem" }}>
-              <strong>Nenhum remoto ainda</strong>
-              <p className="muted">
-                Opcional — você pode pular e conectar pastas locais no
-                workspace.
-              </p>
+            <div className="repo-empty-panel">
+              <div className="repo-empty-icon">
+                <Link2 size={18} />
+              </div>
+              <div>
+                <strong>Nenhum remoto ainda</strong>
+                <p className="muted">
+                  Opcional — pode pular e abrir pastas locais no workspace.
+                </p>
+              </div>
             </div>
           )}
 

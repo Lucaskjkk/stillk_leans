@@ -100,7 +100,8 @@ export function HomeView({
             {remoteRepos.map((repo) => (
               <li key={repo.id}>
                 <div className="repo-link-meta">
-                  <span className="badge accent">
+                  <span className={`repo-provider-chip ${repo.provider}`}>
+                    <ProviderIcon provider={repo.provider} size={14} />
                     {repo.provider === "github"
                       ? "GitHub"
                       : repo.provider === "bitbucket"
