@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string) => {
     if (cmd === "get_workspace") return null;
+    if (cmd === "get_profile") return null;
     if (cmd === "list_projects") return [];
     if (cmd === "engine_ping")
       return { message: "health", engine_version: "0.1.0" };

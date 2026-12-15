@@ -1,7 +1,7 @@
 mod db;
 mod engine;
 
-use db::{AnalysisSummary, DbState, Project, Workspace};
+use db::{AnalysisSummary, DbState, Profile, Project, Workspace};
 use engine::EnginePingResult;
 use serde_json::Value;
 use tauri::Manager;
@@ -18,8 +18,31 @@ fn engine_ping(message: String) -> Result<EnginePingResult, String> {
 }
 
 #[tauri::command]
+fn get_profile(db: tauri::State<DbState>) -> Result<Option<Profile>, String> {
+    db::get_profile(&db)
+}
+
+#[tauri::command]
+fn update_profile(
+    db: tauri::State<DbState>,
+    display_name: String,
+    email: Option<String>,
+) -> Result<Profile, String> {
+    db::upsert_profile(&db, &display_name, email.as_deref())
+}
+
+#[tauri::command]
 fn get_workspace(db: tauri::State<DbState>) -> Result<Option<Workspace>, String> {
     db::get_workspace(&db)
+}
+
+#[tauri::command]
+fn update_workspace(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+    name: String,
+) -> Result<Workspace, String> {
+    db::update_workspace_name(&db, &workspace_id, &name)
 }
 
 #[tauri::command]
@@ -27,6 +50,8 @@ fn create_workspace(
     db: tauri::State<DbState>,
     name: String,
     member_emails: Vec<String>,
+    profile_name: Option<String>,
+    profile_email: Option<String>,
 ) -> Result<Workspace, String> {
     let cleaned: Vec<String> = member_emails
         .into_iter()
@@ -37,7 +62,14 @@ fn create_workspace(
         return Err("você pode chamar no máximo 2 pessoas".into());
     }
     let id = Uuid::new_v4().to_string();
-    db::create_workspace(&db, &id, name.trim(), &cleaned)
+    let workspace = db::create_workspace(&db, &id, name.trim(), &cleaned)?;
+    if let Some(pname) = profile_name {
+        let trimmed = pname.trim();
+        if !trimmed.is_empty() {
+            let _ = db::upsert_profile(&db, trimmed, profile_email.as_deref())?;
+        }
+    }
+    Ok(workspace)
 }
 
 #[tauri::command]
@@ -130,7 +162,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             engine_ping,
+            get_profile,
+            update_profile,
             get_workspace,
+            update_workspace,
             create_workspace,
             list_projects,
             create_project,

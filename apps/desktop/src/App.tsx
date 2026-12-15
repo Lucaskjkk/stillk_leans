@@ -18,16 +18,20 @@ import {
   createWorkspace,
   deleteProject,
   getLatestAnalysis,
+  getProfile,
   getWorkspace,
   listImpactReports,
   listProjects,
   runImpact,
+  updateProfile,
   updateProjectSettings,
+  updateWorkspace,
 } from "./lib/api";
 import type {
   AnalysisResult,
   ImpactReport,
   OnboardingStep,
+  Profile,
   Project,
   ProjectSettings,
   ViewId,
@@ -68,6 +72,7 @@ const titles: Record<ViewId, { title: string; subtitle: string }> = {
 function App() {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [onboarding, setOnboarding] = useState<OnboardingStep>("welcome");
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -87,8 +92,9 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
-        const ws = await getWorkspace();
+        const [ws, me] = await Promise.all([getWorkspace(), getProfile()]);
         setWorkspace(ws);
+        setProfile(me);
         if (ws) {
           setOnboarding("ready");
           await refreshProjects();
@@ -221,12 +227,24 @@ function App() {
     if (updated) setProject(updated);
   };
 
-  const onCreateWorkspace = async (name: string, emails: string[]) => {
+  const onCreateWorkspace = async (args: {
+    workspaceName: string;
+    profileName: string;
+    profileEmail?: string;
+    emails: string[];
+  }) => {
     setBusy(true);
     setError(null);
     try {
-      const ws = await createWorkspace(name, emails);
+      const ws = await createWorkspace({
+        name: args.workspaceName,
+        memberEmails: args.emails,
+        profileName: args.profileName,
+        profileEmail: args.profileEmail,
+      });
+      const me = await getProfile();
       setWorkspace(ws);
+      setProfile(me);
       setOnboarding("ready");
       setView("home");
       await refreshProjects();
@@ -235,6 +253,17 @@ function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const onSaveProfile = async (displayName: string, email?: string) => {
+    const me = await updateProfile(displayName, email);
+    setProfile(me);
+  };
+
+  const onSaveWorkspace = async (name: string) => {
+    if (!workspace) return;
+    const ws = await updateWorkspace(workspace.id, name);
+    setWorkspace(ws);
   };
 
   if (bootstrapping) {
@@ -292,8 +321,10 @@ function App() {
         <Sidebar
           view={view}
           onChange={setView}
-          projectName={project?.name}
-          workspaceName={workspace.name}
+          profile={profile}
+          workspace={workspace}
+          onSaveProfile={onSaveProfile}
+          onSaveWorkspace={onSaveWorkspace}
         />
         <div className="main">
           <header className="topbar">

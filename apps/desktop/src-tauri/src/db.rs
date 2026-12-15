@@ -8,6 +8,13 @@ use tauri::{AppHandle, Manager, State};
 pub struct DbState(pub Mutex<Connection>);
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Profile {
+    pub id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Workspace {
     pub id: String,
     pub name: String,
@@ -58,6 +65,11 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     conn.execute_batch(
         r#"
         PRAGMA foreign_keys = ON;
+        CREATE TABLE IF NOT EXISTS profile (
+          id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          email TEXT
+        );
         CREATE TABLE IF NOT EXISTS workspaces (
           id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
@@ -135,6 +147,93 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     // Lightweight migration for older alpha DBs
     let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_id TEXT", []);
     Ok(conn)
+}
+
+pub fn get_profile(db: &State<DbState>) -> Result<Option<Profile>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    match conn.query_row(
+        "SELECT id, display_name, email FROM profile LIMIT 1",
+        [],
+        |row| {
+            Ok(Profile {
+                id: row.get(0)?,
+                display_name: row.get(1)?,
+                email: row.get(2)?,
+            })
+        },
+    ) {
+        Ok(profile) => Ok(Some(profile)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn upsert_profile(
+    db: &State<DbState>,
+    display_name: &str,
+    email: Option<&str>,
+) -> Result<Profile, String> {
+    let name = display_name.trim();
+    if name.is_empty() {
+        return Err("nome do perfil é obrigatório".into());
+    }
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let existing = conn.query_row("SELECT id FROM profile LIMIT 1", [], |row| {
+        row.get::<_, String>(0)
+    });
+    let email_clean = email.map(str::trim).filter(|e| !e.is_empty());
+    match existing {
+        Ok(id) => {
+            conn.execute(
+                "UPDATE profile SET display_name = ?1, email = ?2 WHERE id = ?3",
+                params![name, email_clean, id],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(Profile {
+                id,
+                display_name: name.to_string(),
+                email: email_clean.map(str::to_string),
+            })
+        }
+        Err(rusqlite::Error::QueryReturnedNoRows) => {
+            let id = uuid_v4();
+            conn.execute(
+                "INSERT INTO profile (id, display_name, email) VALUES (?1, ?2, ?3)",
+                params![id, name, email_clean],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(Profile {
+                id,
+                display_name: name.to_string(),
+                email: email_clean.map(str::to_string),
+            })
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn update_workspace_name(
+    db: &State<DbState>,
+    workspace_id: &str,
+    name: &str,
+) -> Result<Workspace, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("nome do workspace é obrigatório".into());
+    }
+    {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let updated = conn
+            .execute(
+                "UPDATE workspaces SET name = ?1 WHERE id = ?2",
+                params![trimmed, workspace_id],
+            )
+            .map_err(|e| e.to_string())?;
+        if updated == 0 {
+            return Err("workspace não encontrado".into());
+        }
+    }
+    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
 pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {

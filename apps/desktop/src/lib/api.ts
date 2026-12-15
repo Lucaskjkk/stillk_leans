@@ -1,15 +1,49 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AnalysisResult, ImpactReport, Project, Workspace } from "./types";
+import type {
+  AnalysisResult,
+  ImpactReport,
+  Profile,
+  Project,
+  Workspace,
+} from "./types";
+
+export async function getProfile(): Promise<Profile | null> {
+  return invoke("get_profile");
+}
+
+export async function updateProfile(
+  displayName: string,
+  email?: string | null,
+): Promise<Profile> {
+  return invoke("update_profile", {
+    displayName,
+    email: email ?? null,
+  });
+}
 
 export async function getWorkspace(): Promise<Workspace | null> {
   return invoke("get_workspace");
 }
 
-export async function createWorkspace(
+export async function updateWorkspace(
+  workspaceId: string,
   name: string,
-  memberEmails: string[],
 ): Promise<Workspace> {
-  return invoke("create_workspace", { name, memberEmails });
+  return invoke("update_workspace", { workspaceId, name });
+}
+
+export async function createWorkspace(args: {
+  name: string;
+  memberEmails: string[];
+  profileName?: string;
+  profileEmail?: string;
+}): Promise<Workspace> {
+  return invoke("create_workspace", {
+    name: args.name,
+    memberEmails: args.memberEmails,
+    profileName: args.profileName ?? null,
+    profileEmail: args.profileEmail ?? null,
+  });
 }
 
 export async function listProjects(): Promise<Project[]> {

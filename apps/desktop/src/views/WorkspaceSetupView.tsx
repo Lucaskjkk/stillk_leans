@@ -5,11 +5,18 @@ import { Plus, Users } from "lucide-react";
 type Props = {
   busy?: boolean;
   error?: string | null;
-  onCreate: (name: string, emails: string[]) => Promise<void>;
+  onCreate: (args: {
+    workspaceName: string;
+    profileName: string;
+    profileEmail?: string;
+    emails: string[];
+  }) => Promise<void>;
   onBack: () => void;
 };
 
 export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
+  const [profileName, setProfileName] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
   const [name, setName] = useState("");
   const [email1, setEmail1] = useState("");
   const [email2, setEmail2] = useState("");
@@ -37,7 +44,7 @@ export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
             <div>
               <strong>Novo workspace</strong>
               <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>
-                max 2 convites · local
+                perfil + max 2 convites
               </div>
             </div>
           </div>
@@ -46,11 +53,33 @@ export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
             Monte o espaço do <span className="accent">time</span>
           </h2>
           <p className="lede">
-            Agrupe projetos e chame até duas pessoas. No alpha os convites
-            ficam locais; sync em nuvem vem depois.
+            Defina seu perfil, o workspace e chame até duas pessoas.
           </p>
 
           <div style={{ display: "grid", gap: "0.85rem" }}>
+            <div className="field">
+              <label htmlFor="profile-name">Seu nome</label>
+              <input
+                id="profile-name"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="ex.: Lucas"
+                disabled={busy}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="profile-email">Seu e-mail (opcional)</label>
+              <input
+                id="profile-email"
+                type="email"
+                value={profileEmail}
+                onChange={(e) => setProfileEmail(e.target.value)}
+                placeholder="voce@exemplo.com"
+                disabled={busy}
+              />
+            </div>
+
             <div className="field">
               <label htmlFor="ws-name">Nome do workspace</label>
               <input
@@ -84,9 +113,6 @@ export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
                 placeholder="dev2@exemplo.com"
                 disabled={busy}
               />
-              <span className="field-hint">
-                Sem e-mail também funciona — workspace só seu.
-              </span>
             </div>
           </div>
 
@@ -96,12 +122,14 @@ export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !name.trim()}
+              disabled={busy || !name.trim() || !profileName.trim()}
               onClick={() =>
-                onCreate(
-                  name.trim(),
-                  [email1, email2].map((e) => e.trim()).filter(Boolean),
-                )
+                onCreate({
+                  workspaceName: name.trim(),
+                  profileName: profileName.trim(),
+                  profileEmail: profileEmail.trim() || undefined,
+                  emails: [email1, email2].map((e) => e.trim()).filter(Boolean),
+                })
               }
             >
               <Plus size={15} />
