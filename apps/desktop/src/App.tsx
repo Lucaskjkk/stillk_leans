@@ -194,10 +194,10 @@ function App() {
       const name = selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
       const created = await createProject(name, selected, workspace.id);
       await refreshProjects();
-      setBusy(false);
       await runProject(created);
     } catch (e) {
       setError(String(e));
+    } finally {
       setBusy(false);
     }
   };
