@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { FolderGit2, GitBranch, Link2, Trash2, Users } from "lucide-react";
+import { ProviderIcon } from "../components/ProviderIcons";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
 
 type Props = {
@@ -91,7 +92,8 @@ export function HomeView({
             {remoteRepos.map((repo) => (
               <li key={repo.id}>
                 <div className="repo-link-meta">
-                  <span className="badge accent">
+                  <span className={`repo-provider-chip ${repo.provider}`}>
+                    <ProviderIcon provider={repo.provider} size={14} />
                     {repo.provider === "github"
                       ? "GitHub"
                       : repo.provider === "bitbucket"
