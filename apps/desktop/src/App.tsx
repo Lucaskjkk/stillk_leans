@@ -439,17 +439,20 @@ function App() {
                     onAdd={addProject}
                     onDelete={removeProject}
                     onAddRemote={async (repo) => {
-                      const next = [
-                        ...remoteRepos.filter((r) => r.id !== repo.id),
-                        repo,
-                      ];
+                      let next: typeof remoteRepos = [];
+                      setRemoteRepos((prev) => {
+                        next = [...prev.filter((r) => r.id !== repo.id), repo];
+                        return next;
+                      });
                       await savePendingRepos(next);
-                      setRemoteRepos(next);
                     }}
                     onRemoveRemote={async (repo) => {
-                      const next = remoteRepos.filter((r) => r.id !== repo.id);
+                      let next: typeof remoteRepos = [];
+                      setRemoteRepos((prev) => {
+                        next = prev.filter((r) => r.id !== repo.id);
+                        return next;
+                      });
                       await savePendingRepos(next);
-                      setRemoteRepos(next);
                     }}
                     busy={busy}
                   />

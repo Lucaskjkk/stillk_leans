@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ChevronRight,
@@ -56,13 +56,24 @@ export function HomeView({
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [addingRemote, setAddingRemote] = useState(false);
+  const submitEpoch = useRef(0);
+
+  const dismissRemoteForm = () => {
+    submitEpoch.current += 1;
+    setAddingRemote(false);
+    setConnecting(false);
+    setRemoteUrl("");
+    setRemoteError(null);
+  };
 
   const submitRemote = async () => {
     if (!onAddRemote || !remoteUrl.trim() || addingRemote) return;
+    const epoch = ++submitEpoch.current;
     setAddingRemote(true);
     setRemoteError(null);
     try {
       const parsed = await parseRemoteRepo(remoteUrl);
+      if (epoch !== submitEpoch.current) return;
       if (!parsed) {
         setRemoteError(
           "Cole uma URL válida do GitHub, Bitbucket ou GitLab.",
@@ -74,10 +85,13 @@ export function HomeView({
         return;
       }
       await onAddRemote(parsed);
+      if (epoch !== submitEpoch.current) return;
       setRemoteUrl("");
       setConnecting(false);
     } finally {
-      setAddingRemote(false);
+      if (epoch === submitEpoch.current) {
+        setAddingRemote(false);
+      }
     }
   };
 
@@ -97,13 +111,12 @@ export function HomeView({
             código.
           </p>
 
-          <div className="start-actions" role="list">
+          <div className="start-actions">
             <button
               type="button"
               className="start-action"
-              role="listitem"
               onClick={onAdd}
-              disabled={busy}
+              disabled={busy || addingRemote}
             >
               <span className="start-action-icon">
                 <FolderOpen size={18} />
@@ -118,12 +131,12 @@ export function HomeView({
             <button
               type="button"
               className={`start-action${connecting ? " active" : ""}`}
-              role="listitem"
               onClick={() => {
+                if (addingRemote) return;
                 setConnecting((v) => !v);
                 setRemoteError(null);
               }}
-              disabled={busy || !onAddRemote}
+              disabled={busy || !onAddRemote || addingRemote}
             >
               <span className="start-action-icon">
                 <Link2 size={18} />
@@ -171,11 +184,7 @@ export function HomeView({
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  onClick={() => {
-                    setConnecting(false);
-                    setRemoteUrl("");
-                    setRemoteError(null);
-                  }}
+                  onClick={dismissRemoteForm}
                   disabled={addingRemote}
                 >
                   Cancelar
@@ -205,8 +214,15 @@ export function HomeView({
             <button
               type="button"
               className="btn"
-              onClick={() => setConnecting((v) => !v)}
-              disabled={busy}
+              onClick={() => {
+                if (addingRemote) return;
+                if (connecting) dismissRemoteForm();
+                else {
+                  setConnecting(true);
+                  setRemoteError(null);
+                }
+              }}
+              disabled={busy || addingRemote}
             >
               <Link2 size={15} />
               Remoto
@@ -258,11 +274,8 @@ export function HomeView({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => {
-                setConnecting(false);
-                setRemoteUrl("");
-                setRemoteError(null);
-              }}
+              onClick={dismissRemoteForm}
+              disabled={addingRemote}
             >
               Cancelar
             </button>
