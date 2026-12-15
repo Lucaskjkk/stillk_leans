@@ -194,10 +194,10 @@ function App() {
       const name = selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
       const created = await createProject(name, selected, workspace.id);
       await refreshProjects();
-      setBusy(false);
       await runProject(created);
     } catch (e) {
       setError(String(e));
+    } finally {
       setBusy(false);
     }
   };
@@ -438,10 +438,21 @@ function App() {
                     onRun={runProject}
                     onAdd={addProject}
                     onDelete={removeProject}
-                    onRemoveRemote={async (repo) => {
-                      const next = remoteRepos.filter((r) => r.id !== repo.id);
+                    onAddRemote={async (repo) => {
+                      let next: typeof remoteRepos = [];
+                      setRemoteRepos((prev) => {
+                        next = [...prev.filter((r) => r.id !== repo.id), repo];
+                        return next;
+                      });
                       await savePendingRepos(next);
-                      setRemoteRepos(next);
+                    }}
+                    onRemoveRemote={async (repo) => {
+                      let next: typeof remoteRepos = [];
+                      setRemoteRepos((prev) => {
+                        next = prev.filter((r) => r.id !== repo.id);
+                        return next;
+                      });
+                      await savePendingRepos(next);
                     }}
                     busy={busy}
                   />
