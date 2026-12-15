@@ -7,6 +7,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { ProviderIcon } from "../components/ProviderIcons";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
 
 type Props = {
