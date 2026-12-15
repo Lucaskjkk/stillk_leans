@@ -31,17 +31,9 @@ export function WelcomeView({ onStart }: Props) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.12, duration: 0.5, ease }}
           >
-            <motion.div
-              className="brand-mark brand-mark-logo welcome-logo"
-              animate={{ y: [0, -4, 0] }}
-              transition={{
-                duration: 3.6,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-            >
+            <div className="brand-mark brand-mark-logo welcome-logo">
               <BrandLogo size={56} />
-            </motion.div>
+            </div>
             <div>
               <strong>Stillk Lens</strong>
             </div>
@@ -62,30 +54,14 @@ export function WelcomeView({ onStart }: Props) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.36, duration: 0.55, ease }}
           >
-            <motion.button
+            <button
               type="button"
               className="btn btn-primary welcome-start-btn"
               onClick={onStart}
-              whileHover={{ scale: 1.015, y: -2 }}
-              whileTap={{ scale: 0.985 }}
-              animate={{
-                boxShadow: [
-                  "0 0 0 1px rgba(57, 230, 126, 0.18), 0 14px 36px rgba(57, 230, 126, 0.22)",
-                  "0 0 0 1px rgba(57, 230, 126, 0.32), 0 18px 48px rgba(57, 230, 126, 0.34)",
-                  "0 0 0 1px rgba(57, 230, 126, 0.18), 0 14px 36px rgba(57, 230, 126, 0.22)",
-                ],
-              }}
-              transition={{
-                boxShadow: {
-                  duration: 2.8,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                },
-              }}
             >
               Começar grátis
               <ArrowRight size={22} />
-            </motion.button>
+            </button>
           </motion.div>
         </div>
       </motion.div>

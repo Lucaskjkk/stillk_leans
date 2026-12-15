@@ -653,6 +653,7 @@ a {
 .welcome-logo {
   width: 3.5rem;
   height: 3.5rem;
+  animation: welcome-logo-float 3.6s ease-in-out infinite;
 }
 
 .welcome-logo .brand-logo {
@@ -678,10 +679,42 @@ a {
   border-radius: 16px;
   justify-content: center;
   gap: 0.65rem;
+  animation: welcome-cta-glow 2.8s ease-in-out infinite;
 }
 
 .welcome-start-btn:hover {
-  transform: none;
+  transform: translateY(-2px);
+}
+
+@keyframes welcome-logo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes welcome-cta-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(57, 230, 126, 0.18),
+      0 14px 36px rgba(57, 230, 126, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(57, 230, 126, 0.34),
+      0 20px 52px rgba(57, 230, 126, 0.38);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-logo,
+  .welcome-start-btn {
+    animation: none;
+  }
 }
 
 .onboarding-card h2 {
