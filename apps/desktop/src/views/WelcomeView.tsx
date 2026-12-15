@@ -32,11 +32,9 @@ export function WelcomeView({ onStart }: Props) {
             transition={{ delay: 0.12, duration: 0.5, ease }}
           >
             <div className="brand-mark brand-mark-logo welcome-logo">
-              <BrandLogo size={56} />
+              <BrandLogo size={72} />
             </div>
-            <div>
-              <strong>Stillk Lens</strong>
-            </div>
+            <strong>Stillk Lens</strong>
           </motion.div>
 
           <motion.h2

@@ -628,6 +628,12 @@ a {
   margin-bottom: 1.5rem;
 }
 
+.welcome-screen {
+  overflow-y: auto;
+  align-content: safe center;
+  max-height: 100%;
+}
+
 .welcome-card {
   width: min(640px, 100%);
 }
@@ -639,31 +645,38 @@ a {
   padding: 2.35rem 1.9rem 2.1rem;
 }
 
+.onboarding-card .logo-row.welcome-brand,
 .welcome-brand {
   margin-bottom: 0;
+  gap: 0.85rem;
+  align-items: center;
 }
 
 .welcome-brand strong {
   display: block;
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-family: inherit;
+  font-size: clamp(1.55rem, 3.4vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
 
+.onboarding-card .welcome-logo,
 .welcome-logo {
-  width: 3.5rem;
-  height: 3.5rem;
-  animation: welcome-logo-float 3.6s ease-in-out infinite;
+  width: 4.5rem;
+  height: auto;
+  min-width: 4.5rem;
+  min-height: 0;
+  aspect-ratio: 3 / 2;
+  border-radius: 14px;
 }
 
+.onboarding-card .welcome-logo .brand-logo,
 .welcome-logo .brand-logo {
   width: 100%;
   height: 100%;
-}
-
-.welcome-card h2 {
-  margin: 0;
-  max-width: 18ch;
+  object-fit: contain;
+  border-radius: 12px;
 }
 
 .welcome-actions {
@@ -686,16 +699,6 @@ a {
   transform: translateY(-2px);
 }
 
-@keyframes welcome-logo-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
 @keyframes welcome-cta-glow {
   0%,
   100% {
@@ -711,7 +714,6 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-logo,
   .welcome-start-btn {
     animation: none;
   }
@@ -723,6 +725,12 @@ a {
   font-weight: 500;
   letter-spacing: -0.035em;
   line-height: 1.12;
+}
+
+.onboarding-card.welcome-card h2 {
+  margin: 0;
+  max-width: 18ch;
+  font-size: clamp(1.55rem, 3.4vw, 2rem);
 }
 
 .onboarding-card h2 .accent {
@@ -1621,6 +1629,30 @@ a {
 @media (max-width: 560px) {
   .workspace-invite-row {
     grid-template-columns: 1fr;
+  }
+
+  .onboarding-card .welcome-logo,
+  .welcome-logo {
+    width: 3.75rem;
+    min-width: 3.75rem;
+  }
+}
+
+@media (max-height: 740px) {
+  .welcome-screen {
+    place-items: start center;
+    padding: 1rem 1rem 1.25rem;
+  }
+
+  .welcome-body {
+    gap: 1.15rem;
+    padding: 1.55rem 1.5rem 1.35rem;
+  }
+
+  .welcome-start-btn {
+    min-height: 3.5rem;
+    padding: 0.95rem 1.25rem;
+    font-size: 1.1rem;
   }
 }
 
