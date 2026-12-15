@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { ArrowRight, GitBranch, Lock, LogIn } from "lucide-react";
+import { BrandLogo } from "../components/BrandLogo";
 
 type Props = {
   onStart: () => void;
@@ -23,7 +24,9 @@ export function WelcomeView({ onStart }: Props) {
 
         <div className="onboarding-body">
           <div className="logo-row">
-            <div className="brand-mark">SL</div>
+            <div className="brand-mark brand-mark-logo">
+              <BrandLogo size={40} />
+            </div>
             <div>
               <strong>Stillk Lens</strong>
               <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>

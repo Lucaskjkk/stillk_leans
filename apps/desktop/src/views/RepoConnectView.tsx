@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { RemoteRepo } from "../lib/types";
 import { detectRepoProvider, parseRemoteRepo } from "../lib/auth";
+import { BrandLogo } from "../components/BrandLogo";
 import { ProviderIcon } from "../components/ProviderIcons";
 
 type Props = {
@@ -75,10 +76,10 @@ export function RepoConnectView({
           <span className="title">stillk-lens · connect repos</span>
         </div>
 
-        <div className="onboarding-body repo-body">
-          <div className="login-hero">
-            <div className="brand-mark">
-              <Link2 size={14} />
+        <div className="onboarding-body">
+          <div className="logo-row">
+            <div className="brand-mark brand-mark-logo">
+              <BrandLogo size={40} />
             </div>
             <div>
               <strong>Conectar repositórios</strong>

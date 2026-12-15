@@ -9,6 +9,7 @@ import {
   Settings,
 } from "lucide-react";
 import type { Profile, ViewId, Workspace } from "../lib/types";
+import { BrandLogo } from "./BrandLogo";
 
 const explore: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
   { id: "home", label: "Projetos", icon: Home },
@@ -89,7 +90,9 @@ export function Sidebar({ view, onChange, profile, workspace }: Props) {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">SL</div>
+        <div className="brand-mark brand-mark-logo">
+          <BrandLogo size={32} />
+        </div>
         <div className="brand-text">
           <strong>Stillk Lens</strong>
           <span>v0.1 · local-first</span>

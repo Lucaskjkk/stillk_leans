@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
 import type { AuthProvider } from "../lib/types";
 import { createLocalAuthSession, providerLabel } from "../lib/auth";
+import { BrandLogo } from "../components/BrandLogo";
 import { ProviderIcon, providerHost } from "../components/ProviderIcons";
 
 type Props = {
@@ -56,7 +57,9 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
             <div className="oauth-redirect-body">
               <div className="oauth-brand-stack">
-                <div className="oauth-brand-chip stillk">SL</div>
+                <div className="oauth-brand-chip stillk brand-mark-logo">
+                  <BrandLogo size={28} />
+                </div>
                 <motion.div
                   className="oauth-link-beam"
                   initial={{ scaleX: 0 }}
@@ -109,7 +112,9 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
             <div className="onboarding-body login-body">
               <div className="login-hero">
-                <div className="brand-mark">SL</div>
+                <div className="brand-mark brand-mark-logo">
+                  <BrandLogo size={40} />
+                </div>
                 <div>
                   <strong>Entrar no Stillk Lens</strong>
                   <div
