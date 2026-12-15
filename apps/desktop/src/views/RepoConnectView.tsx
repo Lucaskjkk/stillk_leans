@@ -129,9 +129,6 @@ export function RepoConnectView({
             </div>
             <div>
               <strong>Conectar repositórios</strong>
-              <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>
-                github · bitbucket · gitlab
-              </div>
             </div>
           </div>
 

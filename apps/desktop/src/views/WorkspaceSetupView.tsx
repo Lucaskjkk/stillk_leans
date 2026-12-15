@@ -85,9 +85,6 @@ export function WorkspaceSetupView({
             </div>
             <div>
               <strong>Novo workspace</strong>
-              <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>
-                perfil + convites
-              </div>
             </div>
           </div>
 
