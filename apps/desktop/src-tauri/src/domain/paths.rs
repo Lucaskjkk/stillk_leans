@@ -39,7 +39,10 @@ pub fn resolve_project_root(root_path: &str) -> Result<PathBuf, String> {
 
 fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     let raw = path.to_string_lossy();
-    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+    // canonicalize() on Windows may yield \\?\C:\... or \\?\UNC\server\share\...
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
         PathBuf::from(rest)
     } else {
         path.to_path_buf()
@@ -95,5 +98,15 @@ mod tests {
         assert!(!is_dangerous_root(Path::new("/usr/local/src/app")));
         assert!(is_dangerous_root(Path::new("/usr")));
         assert!(is_dangerous_root(Path::new("/private/etc")));
+    }
+
+    #[test]
+    fn strip_verbatim_handles_drive_and_unc() {
+        let drive = strip_verbatim_prefix(Path::new(r"\\?\C:\Users\dev\app"));
+        assert_eq!(drive, PathBuf::from(r"C:\Users\dev\app"));
+        let unc = strip_verbatim_prefix(Path::new(r"\\?\UNC\fileserver\share\repo"));
+        assert_eq!(unc, PathBuf::from(r"\\fileserver\share\repo"));
+        let plain = strip_verbatim_prefix(Path::new("/tmp/app"));
+        assert_eq!(plain, PathBuf::from("/tmp/app"));
     }
 }
