@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
+import { BrandLogo } from "../components/BrandLogo";
 
 type Props = {
   busy?: boolean;
@@ -49,8 +50,8 @@ export function WorkspaceSetupView({
 
         <div className="onboarding-body">
           <div className="logo-row">
-            <div className="brand-mark">
-              <Users size={14} />
+            <div className="brand-mark brand-mark-logo">
+              <BrandLogo size={40} />
             </div>
             <div>
               <strong>Novo workspace</strong>

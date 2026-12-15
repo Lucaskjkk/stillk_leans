@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, LogIn } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { AuthProvider } from "../lib/types";
 import { createLocalAuthSession, providerLabel } from "../lib/auth";
+import { BrandLogo } from "../components/BrandLogo";
 
 type Props = {
   busy?: boolean;
@@ -62,8 +63,8 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
         <div className="onboarding-body">
           <div className="logo-row">
-            <div className="brand-mark">
-              <LogIn size={14} />
+            <div className="brand-mark brand-mark-logo">
+              <BrandLogo size={40} />
             </div>
             <div>
               <strong>Entrar</strong>

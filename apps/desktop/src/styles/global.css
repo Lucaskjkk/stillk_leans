@@ -195,6 +195,34 @@ a {
   font-weight: 600;
   font-size: 0.72rem;
   color: #04140a;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.brand-mark-logo {
+  width: auto;
+  height: auto;
+  min-width: 2rem;
+  min-height: 2rem;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 12px;
+}
+
+.brand-logo {
+  display: block;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.onboarding-card .brand-mark-logo {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.onboarding-card .brand-mark-logo .brand-logo {
+  width: 100%;
+  height: 100%;
 }
 
 .brand-text {

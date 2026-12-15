@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, GitBranch, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import type { RemoteRepo } from "../lib/types";
 import { parseRemoteRepo } from "../lib/auth";
+import { BrandLogo } from "../components/BrandLogo";
 
 type Props = {
   busy?: boolean;
@@ -67,8 +68,8 @@ export function RepoConnectView({
 
         <div className="onboarding-body">
           <div className="logo-row">
-            <div className="brand-mark">
-              <GitBranch size={14} />
+            <div className="brand-mark brand-mark-logo">
+              <BrandLogo size={40} />
             </div>
             <div>
               <strong>Repositórios remotos</strong>
