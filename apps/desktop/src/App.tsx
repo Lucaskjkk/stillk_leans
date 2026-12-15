@@ -5,6 +5,8 @@ import { Ambient } from "./components/Ambient";
 import { Sidebar } from "./components/Sidebar";
 import { DependencyGraph } from "./components/DependencyGraph";
 import { WelcomeView } from "./views/WelcomeView";
+import { LoginView } from "./views/LoginView";
+import { RepoConnectView } from "./views/RepoConnectView";
 import { WorkspaceSetupView } from "./views/WorkspaceSetupView";
 import { HomeView } from "./views/HomeView";
 import { OverviewView } from "./views/OverviewView";
@@ -29,13 +31,20 @@ import {
   updateProjectSettings,
   updateWorkspace,
 } from "./lib/api";
+import {
+  loadAuthSession,
+  loadPendingRepos,
+  savePendingRepos,
+} from "./lib/auth";
 import type {
   AnalysisResult,
+  AuthSession,
   ImpactReport,
   OnboardingStep,
   Profile,
   Project,
   ProjectSettings,
+  RemoteRepo,
   ViewId,
   Workspace,
 } from "./lib/types";
@@ -74,6 +83,8 @@ const titles: Record<ViewId, { title: string; subtitle: string }> = {
 function App() {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [onboarding, setOnboarding] = useState<OnboardingStep>("welcome");
+  const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [remoteRepos, setRemoteRepos] = useState<RemoteRepo[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [view, setView] = useState<ViewId>("home");
@@ -94,12 +105,18 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
+        const session = loadAuthSession();
+        const pending = loadPendingRepos();
+        setAuth(session);
+        setRemoteRepos(pending);
         const [ws, me] = await Promise.all([getWorkspace(), getProfile()]);
         setWorkspace(ws);
         setProfile(me);
         if (ws) {
           setOnboarding("ready");
           await refreshProjects();
+        } else if (session) {
+          setOnboarding(pending.length > 0 ? "workspace" : "repo");
         } else {
           setOnboarding("welcome");
         }
@@ -307,18 +324,63 @@ function App() {
               transition={{ duration: 0.2 }}
             >
               {onboarding === "welcome" ? (
-                <WelcomeView onStart={() => setOnboarding("workspace")} />
-              ) : (
-                <WorkspaceSetupView
+                <WelcomeView
+                  onStart={() => {
+                    setError(null);
+                    setOnboarding("login");
+                  }}
+                />
+              ) : null}
+              {onboarding === "login" ? (
+                <LoginView
                   busy={busy}
                   error={error}
                   onBack={() => {
                     setError(null);
                     setOnboarding("welcome");
                   }}
+                  onSignedIn={() => {
+                    setAuth(loadAuthSession());
+                    setError(null);
+                    setOnboarding("repo");
+                  }}
+                />
+              ) : null}
+              {onboarding === "repo" ? (
+                <RepoConnectView
+                  busy={busy}
+                  error={error}
+                  initialRepos={remoteRepos}
+                  onBack={() => {
+                    setError(null);
+                    setOnboarding("login");
+                  }}
+                  onContinue={(repos) => {
+                    setRemoteRepos(repos);
+                    savePendingRepos(repos);
+                    setError(null);
+                    setOnboarding("workspace");
+                  }}
+                />
+              ) : null}
+              {onboarding === "workspace" ? (
+                <WorkspaceSetupView
+                  busy={busy}
+                  error={error}
+                  initialProfileName={
+                    auth?.displayName || profile?.display_name || ""
+                  }
+                  initialProfileEmail={
+                    auth?.email || profile?.email || undefined
+                  }
+                  linkedRepoCount={remoteRepos.length}
+                  onBack={() => {
+                    setError(null);
+                    setOnboarding("repo");
+                  }}
                   onCreate={onCreateWorkspace}
                 />
-              )}
+              ) : null}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -363,10 +425,16 @@ function App() {
                   <HomeView
                     workspace={workspace}
                     projects={projects}
+                    remoteRepos={remoteRepos}
                     selectedId={project?.id ?? null}
                     onSelect={selectProject}
                     onAdd={addProject}
                     onDelete={removeProject}
+                    onRemoveRemote={(repo) => {
+                      const next = remoteRepos.filter((r) => r.id !== repo.id);
+                      setRemoteRepos(next);
+                      savePendingRepos(next);
+                    }}
                     busy={busy}
                   />
                 ) : null}

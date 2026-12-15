@@ -1,14 +1,16 @@
 import { motion } from "framer-motion";
-import { FolderGit2, GitBranch, Trash2, Users } from "lucide-react";
-import type { Project, Workspace } from "../lib/types";
+import { FolderGit2, GitBranch, Link2, Trash2, Users } from "lucide-react";
+import type { Project, RemoteRepo, Workspace } from "../lib/types";
 
 type Props = {
   workspace: Workspace;
   projects: Project[];
+  remoteRepos?: RemoteRepo[];
   selectedId: string | null;
   onSelect: (project: Project) => void;
   onAdd: () => void;
   onDelete: (project: Project) => void;
+  onRemoveRemote?: (repo: RemoteRepo) => void;
   busy?: boolean;
 };
 
@@ -21,10 +23,12 @@ function shortPath(path: string): string {
 export function HomeView({
   workspace,
   projects,
+  remoteRepos = [],
   selectedId,
   onSelect,
   onAdd,
   onDelete,
+  onRemoveRemote,
   busy,
 }: Props) {
   return (
@@ -52,6 +56,12 @@ export function HomeView({
                 : `${workspace.members.length}/2 membros`}
             </span>
             <span className="badge">{projects.length} projetos</span>
+            {remoteRepos.length > 0 ? (
+              <span className="badge">
+                <Link2 size={11} style={{ marginRight: 4 }} />
+                {remoteRepos.length} remoto(s)
+              </span>
+            ) : null}
           </div>
         </div>
         <button
@@ -64,6 +74,72 @@ export function HomeView({
           Abrir repositório
         </button>
       </motion.div>
+
+      {remoteRepos.length > 0 ? (
+        <motion.div
+          className="remote-repos-panel"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="remote-repos-head">
+            <strong>Remotos conectados</strong>
+            <span className="muted">
+              Abra a pasta local correspondente para analisar
+            </span>
+          </div>
+          <ul className="repo-link-list home-remotes">
+            {remoteRepos.map((repo) => (
+              <li key={repo.id}>
+                <div className="repo-link-meta">
+                  <span className="badge accent">
+                    {repo.provider === "github"
+                      ? "GitHub"
+                      : repo.provider === "bitbucket"
+                        ? "Bitbucket"
+                        : "GitLab"}
+                  </span>
+                  <div>
+                    <strong>
+                      {repo.owner}/{repo.name}
+                    </strong>
+                    <div
+                      className="muted"
+                      style={{
+                        fontFamily: "var(--font-mono)",
+                        fontSize: "0.72rem",
+                      }}
+                    >
+                      {repo.url}
+                    </div>
+                  </div>
+                </div>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onAdd}
+                    disabled={busy}
+                  >
+                    <FolderGit2 size={14} />
+                    Abrir pasta
+                  </button>
+                  {onRemoveRemote ? (
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-danger"
+                      aria-label={`Remover ${repo.name}`}
+                      onClick={() => onRemoveRemote(repo)}
+                      disabled={busy}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </motion.div>
+      ) : null}
 
       {projects.length === 0 ? (
         <motion.div

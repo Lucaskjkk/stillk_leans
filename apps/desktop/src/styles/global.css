@@ -663,6 +663,146 @@ a {
   font-weight: 500;
 }
 
+.provider-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 0.35rem;
+}
+
+.provider-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 0.85rem 0.95rem;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+.provider-btn:hover:not(:disabled) {
+  background: rgba(57, 230, 126, 0.06);
+  border-color: rgba(57, 230, 126, 0.35);
+  transform: translateY(-1px);
+}
+
+.provider-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.provider-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: #151515;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.provider-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.provider-copy strong {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.provider-copy .muted {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+
+.repo-connect-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.repo-add-btn {
+  height: 2.55rem;
+  margin-bottom: 0;
+}
+
+.repo-link-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.repo-link-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.repo-link-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.repo-link-meta strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.remote-repos-panel {
+  margin-bottom: 1.15rem;
+  border: 1px solid rgba(57, 230, 126, 0.18);
+  border-radius: 16px;
+  background: rgba(14, 14, 14, 0.88);
+  overflow: hidden;
+}
+
+.remote-repos-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.remote-repos-head strong {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.repo-link-list.home-remotes {
+  margin: 0;
+  padding: 0.65rem;
+}
+
+.repo-link-list.home-remotes li {
+  background: rgba(0, 0, 0, 0.28);
+}
+
 .segmented {
   display: inline-flex;
   gap: 0.2rem;

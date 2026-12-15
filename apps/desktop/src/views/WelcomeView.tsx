@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowRight, Lock, ScanSearch, Users } from "lucide-react";
+import { ArrowRight, GitBranch, Lock, LogIn } from "lucide-react";
 
 type Props = {
   onStart: () => void;
@@ -37,32 +37,33 @@ export function WelcomeView({ onStart }: Props) {
             <span className="accent">mais nítido</span>
           </h2>
           <p className="lede">
-            Analise repositórios no seu Mac. Workspace leve, código privado,
-            sem conta obrigatória — no espírito das ferramentas open source.
+            Entre com sua conta, conecte repos do GitHub ou Bitbucket e monte o
+            workspace — análise local, código privado.
           </p>
 
           <div className="repo-drop">
-            <strong>Começa local. Escala depois.</strong>
+            <strong>Login → repos → workspace.</strong>
             <p className="muted">
-              Workspace → até 2 pessoas → repos → grafo, docs e impacto.
+              Google, GitHub, Bitbucket/Jira ou GitLab. Depois você aponta o
+              código remoto.
             </p>
           </div>
 
           <ul className="onboarding-steps">
             <li>
               <span className="step-num">01</span>
-              <Users size={14} color="var(--accent)" />
-              Criar workspace local
+              <LogIn size={14} color="var(--accent)" />
+              Entrar com provedor
             </li>
             <li>
               <span className="step-num">02</span>
-              <Lock size={14} color="var(--accent)" />
-              Convidar até 2 pessoas
+              <GitBranch size={14} color="var(--accent)" />
+              Inserir repos remotos
             </li>
             <li>
               <span className="step-num">03</span>
-              <ScanSearch size={14} color="var(--accent)" />
-              Abrir repos e analisar
+              <Lock size={14} color="var(--accent)" />
+              Criar workspace local
             </li>
           </ul>
 

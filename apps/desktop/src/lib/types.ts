@@ -142,4 +142,32 @@ export type ViewId =
   | "database"
   | "settings";
 
-export type OnboardingStep = "welcome" | "workspace" | "ready";
+export type AuthProvider =
+  | "google"
+  | "github"
+  | "bitbucket"
+  | "atlassian"
+  | "gitlab";
+
+export type AuthSession = {
+  provider: AuthProvider;
+  displayName: string;
+  email?: string | null;
+  avatarUrl?: string | null;
+  signedInAt: string;
+};
+
+export type RemoteRepo = {
+  id: string;
+  provider: "github" | "bitbucket" | "gitlab";
+  url: string;
+  owner: string;
+  name: string;
+};
+
+export type OnboardingStep =
+  | "welcome"
+  | "login"
+  | "repo"
+  | "workspace"
+  | "ready";
