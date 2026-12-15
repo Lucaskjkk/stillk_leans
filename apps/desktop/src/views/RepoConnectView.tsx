@@ -1,9 +1,17 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Link2,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import type { RemoteRepo } from "../lib/types";
-import { parseRemoteRepo } from "../lib/auth";
+import { detectRepoProvider, parseRemoteRepo } from "../lib/auth";
 import { BrandLogo } from "../components/BrandLogo";
+import { ProviderIcon } from "../components/ProviderIcons";
 
 type Props = {
   busy?: boolean;

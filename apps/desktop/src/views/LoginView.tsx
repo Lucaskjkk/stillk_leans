@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
 import type { AuthProvider } from "../lib/types";
 import { createLocalAuthSession, providerLabel } from "../lib/auth";
 import { BrandLogo } from "../components/BrandLogo";
+import { ProviderIcon, providerHost } from "../components/ProviderIcons";
 
 type Props = {
   busy?: boolean;
@@ -37,28 +38,28 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
   return (
     <div className="onboarding-screen">
-      <motion.div
-        className="onboarding-card"
-        initial={{ opacity: 0, y: 16, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <div className="window-chrome">
-          <span className="traffic r" />
-          <span className="traffic y" />
-          <span className="traffic g" />
-          <span className="title">stillk-lens · sign in</span>
-        </div>
-
-        <div className="onboarding-body">
-          <div className="logo-row">
-            <div className="brand-mark brand-mark-logo">
-              <BrandLogo size={40} />
+      <AnimatePresence mode="wait">
+        {redirecting ? (
+          <motion.div
+            key="oauth-redirect"
+            className="onboarding-card oauth-card"
+            initial={{ opacity: 0, y: 14, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="window-chrome">
+              <span className="traffic r" />
+              <span className="traffic y" />
+              <span className="traffic g" />
+              <span className="title">oauth · {providerHost(redirecting)}</span>
             </div>
 
             <div className="oauth-redirect-body">
               <div className="oauth-brand-stack">
-                <div className="oauth-brand-chip stillk">SL</div>
+                <div className="oauth-brand-chip stillk brand-mark-logo">
+                  <BrandLogo size={28} />
+                </div>
                 <motion.div
                   className="oauth-link-beam"
                   initial={{ scaleX: 0 }}
@@ -111,7 +112,9 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
             <div className="onboarding-body login-body">
               <div className="login-hero">
-                <div className="brand-mark">SL</div>
+                <div className="brand-mark brand-mark-logo">
+                  <BrandLogo size={40} />
+                </div>
                 <div>
                   <strong>Entrar no Stillk Lens</strong>
                   <div
