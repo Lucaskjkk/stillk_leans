@@ -628,6 +628,12 @@ a {
   margin-bottom: 1.5rem;
 }
 
+.welcome-screen {
+  overflow-y: auto;
+  align-content: safe center;
+  max-height: 100%;
+}
+
 .welcome-card {
   width: min(640px, 100%);
 }
@@ -672,12 +678,6 @@ a {
   height: 100%;
   object-fit: contain;
   border-radius: 22px;
-}
-
-.welcome-card h2 {
-  margin: 0;
-  max-width: 18ch;
-  font-size: clamp(1.55rem, 3.4vw, 2rem);
 }
 
 .welcome-actions {
@@ -737,6 +737,12 @@ a {
   font-weight: 500;
   letter-spacing: -0.035em;
   line-height: 1.12;
+}
+
+.onboarding-card.welcome-card h2 {
+  margin: 0;
+  max-width: 18ch;
+  font-size: clamp(1.55rem, 3.4vw, 2rem);
 }
 
 .onboarding-card h2 .accent {
@@ -1644,6 +1650,37 @@ a {
 
   .welcome-brand strong {
     font-size: 1.85rem;
+  }
+}
+
+@media (max-height: 740px) {
+  .welcome-screen {
+    place-items: start center;
+    padding: 1rem 1rem 1.25rem;
+  }
+
+  .welcome-body {
+    gap: 1.15rem;
+    padding: 1.55rem 1.5rem 1.35rem;
+  }
+
+  .onboarding-card .welcome-logo,
+  .welcome-logo {
+    width: min(9.25rem, 58vw);
+  }
+
+  .welcome-brand {
+    gap: 0.55rem;
+  }
+
+  .welcome-brand strong {
+    font-size: 1.85rem;
+  }
+
+  .welcome-start-btn {
+    min-height: 3.5rem;
+    padding: 0.95rem 1.25rem;
+    font-size: 1.1rem;
   }
 }
 
