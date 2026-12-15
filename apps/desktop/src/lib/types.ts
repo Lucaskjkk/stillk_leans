@@ -1,0 +1,124 @@
+export type Project = {
+  id: string;
+  name: string;
+  root_path: string;
+  created_at: string;
+  last_analyzed_at: string | null;
+  settings_json: string;
+};
+
+export type ProjectSettings = {
+  postgres_dsn?: string;
+  postgres_schema?: string;
+};
+
+export type Entity = {
+  id: string;
+  kind: string;
+  name: string;
+  qualified_name: string;
+  file_path: string;
+  line_start: number;
+  line_end: number;
+  language?: string;
+  payload?: Record<string, unknown>;
+};
+
+export type Edge = {
+  id: string;
+  from_id: string;
+  to_id: string;
+  edge_type: string;
+  payload?: Record<string, unknown>;
+};
+
+export type DocEntity = {
+  entity_id: string;
+  title: string;
+  summary?: string | null;
+  responsibility?: string | null;
+  inputs?: string[];
+  dependencies?: string[];
+  evidence?: Array<{
+    path: string;
+    line_start: number;
+    line_end: number;
+  }>;
+  provenance?: string;
+  body_json?: Record<string, unknown>;
+};
+
+export type AnalysisResult = {
+  run_id: string;
+  languages?: {
+    languages?: string[];
+    primary?: string | null;
+    counts?: Record<string, number>;
+  };
+  entities: Entity[];
+  edges: Edge[];
+  documents: DocEntity[];
+  graph: {
+    nodes: Array<{
+      id: string;
+      kind: string;
+      label: string;
+      layer?: string | null;
+      payload?: Record<string, unknown>;
+    }>;
+    edges: Array<{
+      id: string;
+      from_id: string;
+      to_id: string;
+      edge_type: string;
+    }>;
+  };
+  db_schema?: {
+    tables: Array<{
+      id: string;
+      name: string;
+      schema_name: string;
+      columns: Array<{
+        name: string;
+        data_type: string;
+        is_nullable: boolean;
+        is_primary_key: boolean;
+      }>;
+      foreign_keys: string[];
+    }>;
+  };
+  code_db_refs?: Array<{
+    code_entity_id: string;
+    db_table: string;
+  }>;
+  stats: {
+    entity_count: number;
+    edge_count: number;
+    document_count: number;
+    file_count: number;
+  };
+};
+
+export type ImpactReport = {
+  query: {
+    target_qualified_name: string;
+    change_kind: string;
+  };
+  impacted_entities: Entity[];
+  edges: Array<{
+    from_id: string;
+    to_id: string;
+    reason: string;
+  }>;
+  files: string[];
+  summary: string;
+};
+
+export type ViewId =
+  | "home"
+  | "overview"
+  | "graph"
+  | "docs"
+  | "impact"
+  | "database"
+  | "settings";

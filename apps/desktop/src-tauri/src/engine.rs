@@ -14,7 +14,6 @@ pub struct EnginePingResult {
 }
 
 fn repo_root() -> PathBuf {
-    // apps/desktop/src-tauri → monorepo root
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
         .canonicalize()
@@ -67,8 +66,7 @@ pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value,
             .stdin
             .as_mut()
             .ok_or_else(|| "engine stdin unavailable".to_string())?;
-        writeln!(stdin, "{}", request).map_err(|e| format!("write to engine failed: {e}"))?;
-        // Closing stdin signals EOF so the engine's rpc loop can exit after one request.
+        writeln!(stdin, "{request}").map_err(|e| format!("write to engine failed: {e}"))?;
         drop(child.stdin.take());
     }
 
@@ -81,6 +79,7 @@ pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value,
     let reader_handle = std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         let mut line = String::new();
+        // Analysis payloads are one NDJSON line; may be large.
         reader
             .read_line(&mut line)
             .map_err(|e| format!("read engine stdout failed: {e}"))?;
@@ -99,7 +98,6 @@ pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value,
         }
     };
 
-    // Best-effort wait with a soft timeout bound by caller expectation.
     let status = wait_with_timeout(&mut child, timeout)?;
     if !status.success() {
         let err_text = stderr
@@ -111,8 +109,8 @@ pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value,
         ));
     }
 
-    let response: Value = serde_json::from_str(line.trim())
-        .map_err(|e| format!("invalid JSON-RPC response `{line}`: {e}"))?;
+    let response: Value =
+        serde_json::from_str(line.trim()).map_err(|e| format!("invalid JSON-RPC response: {e}"))?;
 
     if let Some(err) = response.get("error") {
         return Err(format!("engine JSON-RPC error: {err}"));
@@ -152,6 +150,38 @@ pub fn ping(message: &str) -> Result<EnginePingResult, String> {
         Duration::from_secs(30),
     )?;
     serde_json::from_value(result).map_err(|e| format!("ping result decode failed: {e}"))
+}
+
+pub fn analyze_project(
+    root_path: &str,
+    postgres_dsn: Option<String>,
+    postgres_schema: Option<String>,
+) -> Result<Value, String> {
+    let mut params = json!({ "root_path": root_path });
+    if let Some(dsn) = postgres_dsn {
+        params["postgres_dsn"] = Value::String(dsn);
+    }
+    if let Some(schema) = postgres_schema {
+        params["postgres_schema"] = Value::String(schema);
+    }
+    rpc_call("analyze_project", params, Duration::from_secs(300))
+}
+
+pub fn impact_query(
+    root_path: &str,
+    target_qualified_name: &str,
+    change_kind: &str,
+    analysis: Option<Value>,
+) -> Result<Value, String> {
+    let mut params = json!({
+        "root_path": root_path,
+        "target_qualified_name": target_qualified_name,
+        "change_kind": change_kind,
+    });
+    if let Some(analysis) = analysis {
+        params["analysis"] = analysis;
+    }
+    rpc_call("impact_query", params, Duration::from_secs(180))
 }
 
 #[cfg(test)]

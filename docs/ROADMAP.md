@@ -1,74 +1,45 @@
 # Stillk Lens — Roadmap
 
-Each stage requires explicit scope approval before implementation. Do not auto-advance.
+## Status (Alpha)
 
-## Etapa 1 — Foundation (current)
+Etapas **1–7** estão entregues no alpha desktop local-first. Etapas **8–9** existem como stubs/reservas.
 
-- Monorepo scaffold
-- Architecture and security docs
-- Shared contracts (`stillk_contracts`)
-- Tauri + React desktop skeleton
-- Python Engine skeleton with JSON-RPC ping
-- Cloud API stub
-- Toolchains, tests, CI
+## Etapa 1 — Foundation
+
+- Monorepo, contratos, Tauri skeleton, Engine RPC, CI — **done**
 
 ## Etapa 2 — Desktop
 
-- Main shell UI
-- Local project management
-- Directory / Git repo selection
-- Tauri ↔ Python lifecycle (production packaging)
-- SQLite persistence and migrations
+- Shell UI, projetos locais, dialog de pasta, SQLite, IPC — **done (alpha)**
 
 ## Etapa 3 — Analysis Engine
 
-- Python parser (AST + Tree-sitter as needed)
-- Extract functions, classes, imports
-- Dependency structure
-- Precision tests
+- Parser Python AST, classes/funções/imports, dependências — **done (alpha)**
 
 ## Etapa 4 — Database Intelligence
 
-- Read-only PostgreSQL connector
-- Tables, columns, keys, relationships
-- Code ↔ database references
+- Conector PostgreSQL read-only, tabelas/colunas/FKs, refs código↔banco — **done (alpha)**
 
 ## Etapa 5 — Documentation Intelligence
 
-- Structural docs for functions, classes, views, services, models, endpoints
-- Verifiable evidence
-- Documentation search
+- Docs estruturais com evidências e busca — **done (alpha)**
 
 ## Etapa 6 — Dependency Graph
 
-- Node/edge model
-- Interactive graph (XYFlow)
-- Navigation and layer/type filters
+- Grafo interativo XYFlow com filtros básicos — **done (alpha)**
 
 ## Etapa 7 — Change Impact Analysis
 
-- Change identification
-- Dependency tracing
-- Impact reports and history
+- Rastreamento por nome/atributo + histórico local — **done (alpha)**
 
 ## Etapa 8 — Cloud Workspace
 
-- FastAPI multi-tenant API
-- Auth, orgs, members, RBAC
-- Shared workspaces and projects
-- Selective sync and versions
-- Reuse `stillk_contracts`; no duplicated domain logic
+- Stub FastAPI (`/health`, `/v1/meta`) — **pending product implementation**
 
 ## Etapa 9 — Advanced intelligence
 
-- JavaScript / TypeScript support
-- REST / OpenAPI
-- GitHub and PR analysis
-- Docker integration
-- Observability
-- AI explanations (complementary to deterministic analysis; evidence required)
-- MCP and IDE integrations
+- JS/TS, OpenAPI, GitHub, AI explanations, MCP — **not started**
 
 ## AI policy
 
-AI complements deterministic analysis; it does not replace it. Distinguish facts, identified relationships, semantic inferences, and AI explanations. Do not add RAG/embeddings/vector DBs without demonstrated need; MVP uses metadata and textual search.
+AI complements deterministic analysis; it does not replace it. Distinguish facts, identified relationships, semantic inferences, and AI explanations.
