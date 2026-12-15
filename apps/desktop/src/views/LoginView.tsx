@@ -16,35 +16,24 @@ const PROVIDERS: Array<{
   id: AuthProvider;
   hint: string;
 }> = [
-  { id: "google", hint: "Conta Google Workspace ou pessoal" },
-  { id: "github", hint: "Repos e identidade de código" },
-  { id: "bitbucket", hint: "Bitbucket Cloud / Server" },
-  { id: "atlassian", hint: "Jira, Confluence e Atlassian" },
-  { id: "gitlab", hint: "GitLab.com ou self-hosted" },
+  { id: "google", hint: "Workspace ou conta pessoal" },
+  { id: "github", hint: "Identidade e repositórios" },
+  { id: "bitbucket", hint: "Cloud ou Server" },
+  { id: "atlassian", hint: "Jira · Confluence" },
+  { id: "gitlab", hint: "gitlab.com ou self-hosted" },
 ];
 
-function ProviderGlyph({ provider }: { provider: AuthProvider }) {
-  const letter =
-    provider === "google"
-      ? "G"
-      : provider === "github"
-        ? "GH"
-        : provider === "bitbucket"
-          ? "BB"
-          : provider === "atlassian"
-            ? "AT"
-            : "GL";
-  return <span className="provider-glyph">{letter}</span>;
-}
-
 export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
-  const [active, setActive] = useState<AuthProvider | null>(null);
+  const [redirecting, setRedirecting] = useState<AuthProvider | null>(null);
 
-  const signIn = (provider: AuthProvider) => {
-    setActive(provider);
-    createLocalAuthSession(provider);
-    onSignedIn(provider);
-  };
+  useEffect(() => {
+    if (!redirecting) return;
+    const timer = window.setTimeout(() => {
+      createLocalAuthSession(redirecting);
+      onSignedIn(redirecting);
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [redirecting, onSignedIn]);
 
   return (
     <div className="onboarding-screen">
@@ -66,58 +55,123 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
             <div className="brand-mark brand-mark-logo">
               <BrandLogo size={40} />
             </div>
-            <div>
-              <strong>Entrar</strong>
-              <div className="muted" style={{ fontFamily: "var(--font-mono)" }}>
-                escolha um provedor
+
+            <div className="oauth-redirect-body">
+              <div className="oauth-brand-stack">
+                <div className="oauth-brand-chip stillk">SL</div>
+                <motion.div
+                  className="oauth-link-beam"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                />
+                <div className={`oauth-brand-chip provider ${redirecting}`}>
+                  <ProviderIcon provider={redirecting} size={22} />
+                </div>
+              </div>
+
+              <h2>
+                Redirecionando para{" "}
+                <span className="accent">{providerLabel(redirecting)}</span>
+              </h2>
+              <p className="lede">
+                Abrindo {providerHost(redirecting)} para autorizar o Stillk
+                Lens. Você volta pra cá em seguida.
+              </p>
+
+              <div className="oauth-progress" aria-hidden>
+                <motion.span
+                  initial={{ width: "8%" }}
+                  animate={{ width: "92%" }}
+                  transition={{ duration: 1.25, ease: "easeInOut" }}
+                />
+              </div>
+
+              <div className="oauth-secure">
+                <ShieldCheck size={14} />
+                Login seguro · sessão local até o cloud OAuth
               </div>
             </div>
-          </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="login"
+            className="onboarding-card login-card"
+            initial={{ opacity: 0, y: 16, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="window-chrome">
+              <span className="traffic r" />
+              <span className="traffic y" />
+              <span className="traffic g" />
+              <span className="title">stillk-lens · sign in</span>
+            </div>
 
-          <h2>
-            Conecte sua <span className="accent">identidade</span>
-          </h2>
-          <p className="lede">
-            Use Google, GitHub, Bitbucket/Jira ou GitLab para seguir. A sessão
-            fica local até o cloud OAuth estar ligado.
-          </p>
+            <div className="onboarding-body login-body">
+              <div className="login-hero">
+                <div className="brand-mark">SL</div>
+                <div>
+                  <strong>Entrar no Stillk Lens</strong>
+                  <div
+                    className="muted"
+                    style={{ fontFamily: "var(--font-mono)" }}
+                  >
+                    escolha um provedor · OAuth
+                  </div>
+                </div>
+              </div>
 
-          <div className="provider-list">
-            {PROVIDERS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="provider-btn"
-                disabled={busy}
-                onClick={() => signIn(p.id)}
-              >
-                <ProviderGlyph provider={p.id} />
-                <span className="provider-copy">
-                  <strong>
-                    Continuar com {providerLabel(p.id)}
-                    {active === p.id && busy ? "…" : ""}
-                  </strong>
-                  <span className="muted">{p.hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+              <h2>
+                Login com <span className="accent">um clique</span>
+              </h2>
+              <p className="lede">
+                Google, GitHub, Bitbucket, Jira ou GitLab. Clicou → redireciona
+                → volta autenticado.
+              </p>
 
-          {error ? <p className="toast-error">{error}</p> : null}
+              <div className="provider-grid">
+                {PROVIDERS.map((p, index) => (
+                  <motion.button
+                    key={p.id}
+                    type="button"
+                    className={`provider-tile provider-${p.id}`}
+                    disabled={busy || Boolean(redirecting)}
+                    onClick={() => setRedirecting(p.id)}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.05 * index, duration: 0.3 }}
+                  >
+                    <span className="provider-tile-icon">
+                      <ProviderIcon provider={p.id} size={22} />
+                    </span>
+                    <span className="provider-tile-copy">
+                      <strong>Continuar com {providerLabel(p.id)}</strong>
+                      <span>{p.hint}</span>
+                    </span>
+                    <ArrowUpRight size={16} className="provider-tile-arrow" />
+                  </motion.button>
+                ))}
+              </div>
 
-          <div className="actions" style={{ marginTop: "1.25rem" }}>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={onBack}
-              disabled={busy}
-            >
-              <ArrowLeft size={15} />
-              Voltar
-            </button>
-          </div>
-        </div>
-      </motion.div>
+              {error ? <p className="toast-error">{error}</p> : null}
+
+              <div className="actions" style={{ marginTop: "1.2rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={onBack}
+                  disabled={busy || Boolean(redirecting)}
+                >
+                  <ArrowLeft size={15} />
+                  Voltar
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
