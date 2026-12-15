@@ -2,7 +2,8 @@
 name = "stillk-lens"
 version = "0.1.0"
 description = "Stillk Lens desktop application"
-authors = ["Stillk"]
+authors = ["Lucas Balduino"]
+license = "MIT"
 edition = "2021"
 
 [lib]

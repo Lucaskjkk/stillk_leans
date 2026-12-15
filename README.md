@@ -50,4 +50,4 @@ uv run --directory engine stillk-engine rpc   # JSON-RPC over stdio
 
 ## License
 
-Proprietary — all rights reserved unless otherwise stated.
+[MIT](LICENSE) © 2026 Lucas Balduino
