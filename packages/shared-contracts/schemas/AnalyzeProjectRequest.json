@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "AnalysisRunId": {
+      "description": "Identifier for a single analysis run.",
+      "properties": {
+        "value": {
+          "description": "Opaque run id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "AnalysisRunId",
+      "type": "object"
+    },
+    "ProjectRef": {
+      "description": "Reference to a local or cloud project.",
+      "properties": {
+        "id": {
+          "description": "Stable project identifier",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name",
+          "title": "Name",
+          "type": "string"
+        },
+        "root_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absolute local root path; omitted for cloud-only refs",
+          "title": "Root Path"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "ProjectRef",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "exclude_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Exclude Paths",
+      "type": "array"
+    },
+    "include_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Include Paths",
+      "type": "array"
+    },
+    "project": {
+      "$ref": "#/$defs/ProjectRef"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnalysisRunId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project"
+  ],
+  "title": "AnalyzeProjectRequest",
+  "type": "object"
+}

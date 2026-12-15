@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "SyncArtifactKind": {
+      "enum": [
+        "metadata",
+        "graph",
+        "docs",
+        "impact",
+        "source_code"
+      ],
+      "title": "SyncArtifactKind",
+      "type": "string"
+    }
+  },
+  "description": "Outbox / sync payload envelope (not implemented in foundation).",
+  "properties": {
+    "artifact_id": {
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/SyncArtifactKind"
+    },
+    "organization_id": {
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "workspace_id": {
+      "title": "Workspace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "version",
+    "kind",
+    "organization_id",
+    "workspace_id",
+    "project_id"
+  ],
+  "title": "SyncEnvelope",
+  "type": "object"
+}

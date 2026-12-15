@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "DbColumn": {
+      "description": "Database column metadata.",
+      "properties": {
+        "data_type": {
+          "title": "Data Type",
+          "type": "string"
+        },
+        "is_nullable": {
+          "default": true,
+          "title": "Is Nullable",
+          "type": "boolean"
+        },
+        "is_primary_key": {
+          "default": false,
+          "title": "Is Primary Key",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "data_type"
+      ],
+      "title": "DbColumn",
+      "type": "object"
+    },
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    }
+  },
+  "description": "Database table metadata.",
+  "properties": {
+    "columns": {
+      "items": {
+        "$ref": "#/$defs/DbColumn"
+      },
+      "title": "Columns",
+      "type": "array"
+    },
+    "foreign_keys": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Foreign Keys",
+      "type": "array"
+    },
+    "id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "schema_name": {
+      "default": "public",
+      "title": "Schema Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "DbTable",
+  "type": "object"
+}

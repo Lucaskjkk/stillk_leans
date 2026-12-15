@@ -1,0 +1,34 @@
+{
+  "description": "Reference to a local or cloud project.",
+  "properties": {
+    "id": {
+      "description": "Stable project identifier",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "description": "Display name",
+      "title": "Name",
+      "type": "string"
+    },
+    "root_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Absolute local root path; omitted for cloud-only refs",
+      "title": "Root Path"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "ProjectRef",
+  "type": "object"
+}

@@ -1,0 +1,11 @@
+{
+  "properties": {
+    "message": {
+      "default": "ping",
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "title": "PingParams",
+  "type": "object"
+}

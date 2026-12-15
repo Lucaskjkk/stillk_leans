@@ -1,0 +1,15 @@
+{
+  "description": "Identifier for a single analysis run.",
+  "properties": {
+    "value": {
+      "description": "Opaque run id",
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "value"
+  ],
+  "title": "AnalysisRunId",
+  "type": "object"
+}

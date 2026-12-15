@@ -1,0 +1,25 @@
+{
+  "properties": {
+    "languages": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Languages",
+      "type": "array"
+    },
+    "primary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Primary"
+    }
+  },
+  "title": "LanguageDetection",
+  "type": "object"
+}

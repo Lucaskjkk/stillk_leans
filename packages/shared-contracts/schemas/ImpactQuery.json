@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "AnalysisRunId": {
+      "description": "Identifier for a single analysis run.",
+      "properties": {
+        "value": {
+          "description": "Opaque run id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "AnalysisRunId",
+      "type": "object"
+    }
+  },
+  "description": "Query describing a contemplated change.",
+  "properties": {
+    "change_kind": {
+      "description": "e.g. field_change, rename, delete",
+      "title": "Change Kind",
+      "type": "string"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnalysisRunId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "target_qualified_name": {
+      "title": "Target Qualified Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target_qualified_name",
+    "change_kind"
+  ],
+  "title": "ImpactQuery",
+  "type": "object"
+}

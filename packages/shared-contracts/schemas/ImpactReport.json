@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "AnalysisRunId": {
+      "description": "Identifier for a single analysis run.",
+      "properties": {
+        "value": {
+          "description": "Opaque run id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "AnalysisRunId",
+      "type": "object"
+    },
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    },
+    "Evidence": {
+      "description": "Verifiable pointer into source.",
+      "properties": {
+        "line_end": {
+          "minimum": 1,
+          "title": "Line End",
+          "type": "integer"
+        },
+        "line_start": {
+          "minimum": 1,
+          "title": "Line Start",
+          "type": "integer"
+        },
+        "path": {
+          "description": "Path relative to project root",
+          "title": "Path",
+          "type": "string"
+        },
+        "snippet_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional hash of the evidenced snippet for integrity checks",
+          "title": "Snippet Hash"
+        }
+      },
+      "required": [
+        "path",
+        "line_start",
+        "line_end"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "ImpactEdge": {
+      "properties": {
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "from_id": {
+          "$ref": "#/$defs/EntityId"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "to_id": {
+          "$ref": "#/$defs/EntityId"
+        }
+      },
+      "required": [
+        "from_id",
+        "to_id",
+        "reason"
+      ],
+      "title": "ImpactEdge",
+      "type": "object"
+    },
+    "ImpactQuery": {
+      "description": "Query describing a contemplated change.",
+      "properties": {
+        "change_kind": {
+          "description": "e.g. field_change, rename, delete",
+          "title": "Change Kind",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisRunId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_qualified_name": {
+          "title": "Target Qualified Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_qualified_name",
+        "change_kind"
+      ],
+      "title": "ImpactQuery",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/ImpactEdge"
+      },
+      "title": "Edges",
+      "type": "array"
+    },
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "impacted_entity_ids": {
+      "items": {
+        "$ref": "#/$defs/EntityId"
+      },
+      "title": "Impacted Entity Ids",
+      "type": "array"
+    },
+    "query": {
+      "$ref": "#/$defs/ImpactQuery"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Summary"
+    }
+  },
+  "required": [
+    "query"
+  ],
+  "title": "ImpactReport",
+  "type": "object"
+}

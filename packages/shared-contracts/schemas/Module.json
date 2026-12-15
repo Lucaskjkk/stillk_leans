@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    }
+  },
+  "description": "Source module / file unit.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "language": {
+      "title": "Language",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "symbols": {
+      "items": {
+        "$ref": "#/$defs/EntityId"
+      },
+      "title": "Symbols",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "language"
+  ],
+  "title": "Module",
+  "type": "object"
+}

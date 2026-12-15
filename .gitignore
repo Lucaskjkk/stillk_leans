@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.python-version
+.pyright/
+*.egg-info/
+dist/
+build/
+.uv/
+
+# Rust / Tauri
+**/target/
+apps/desktop/src-tauri/target/
+
+# Generated / local
+*.local
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs & coverage
+*.log
+coverage/
+htmlcov/
+.turbo/
+
+# OS
+Thumbs.db

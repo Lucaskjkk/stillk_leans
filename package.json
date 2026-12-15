@@ -1,0 +1,21 @@
+{
+  "name": "stillk-lens",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Stillk Lens monorepo",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev:desktop": "pnpm --filter @stillk/desktop dev",
+    "build:desktop": "pnpm --filter @stillk/desktop build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "generate:schemas": "uv run --directory packages/shared-contracts python ../../scripts/generate-schemas.py",
+    "generate:types": "node scripts/generate-types.mjs",
+    "generate": "pnpm generate:schemas && pnpm generate:types",
+    "check": "./scripts/check-all.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

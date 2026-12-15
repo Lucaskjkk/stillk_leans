@@ -1,0 +1,117 @@
+{
+  "$defs": {
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    },
+    "Evidence": {
+      "description": "Verifiable pointer into source.",
+      "properties": {
+        "line_end": {
+          "minimum": 1,
+          "title": "Line End",
+          "type": "integer"
+        },
+        "line_start": {
+          "minimum": 1,
+          "title": "Line Start",
+          "type": "integer"
+        },
+        "path": {
+          "description": "Path relative to project root",
+          "title": "Path",
+          "type": "string"
+        },
+        "snippet_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional hash of the evidenced snippet for integrity checks",
+          "title": "Snippet Hash"
+        }
+      },
+      "required": [
+        "path",
+        "line_start",
+        "line_end"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    }
+  },
+  "description": "Django model metadata (populated in later stages).",
+  "properties": {
+    "app_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "App Label"
+    },
+    "db_table": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Db Table"
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "DjangoModel",
+  "type": "object"
+}

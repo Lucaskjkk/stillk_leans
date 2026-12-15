@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "edge_type": {
+      "title": "Edge Type",
+      "type": "string"
+    },
+    "from_id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "to_id": {
+      "$ref": "#/$defs/EntityId"
+    }
+  },
+  "required": [
+    "id",
+    "from_id",
+    "to_id",
+    "edge_type"
+  ],
+  "title": "GraphEdge",
+  "type": "object"
+}

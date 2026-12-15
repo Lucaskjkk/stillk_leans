@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  python:
+    name: Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sync workspace
+        run: uv sync --all-packages --dev
+      - name: Ruff
+        run: |
+          uv run ruff check packages/shared-contracts/src engine/src services/cloud-api/app scripts/generate-schemas.py
+          uv run ruff format --check packages/shared-contracts/src engine/src services/cloud-api/app scripts/generate-schemas.py
+      - name: Pytest
+        run: uv run pytest
+      - name: Generate schemas
+        run: uv run --directory packages/shared-contracts python ../../scripts/generate-schemas.py
+
+  desktop-js:
+    name: Desktop JS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --all-packages --dev
+      - run: uv run --directory packages/shared-contracts python ../../scripts/generate-schemas.py
+      - run: pnpm install
+      - run: node scripts/generate-types.mjs
+      - run: pnpm --filter @stillk/desktop lint
+      - run: pnpm --filter @stillk/desktop typecheck
+      - run: pnpm --filter @stillk/desktop test
+
+  desktop-rust:
+    name: Desktop Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Install Linux Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Fmt / Clippy / Test
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test

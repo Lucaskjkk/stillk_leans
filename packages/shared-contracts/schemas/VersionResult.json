@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "engine_version": {
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "protocol_version": {
+      "title": "Protocol Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "engine_version",
+    "protocol_version"
+  ],
+  "title": "VersionResult",
+  "type": "object"
+}

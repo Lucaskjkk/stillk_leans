@@ -1,0 +1,29 @@
+{
+  "description": "Database column metadata.",
+  "properties": {
+    "data_type": {
+      "title": "Data Type",
+      "type": "string"
+    },
+    "is_nullable": {
+      "default": true,
+      "title": "Is Nullable",
+      "type": "boolean"
+    },
+    "is_primary_key": {
+      "default": false,
+      "title": "Is Primary Key",
+      "type": "boolean"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "data_type"
+  ],
+  "title": "DbColumn",
+  "type": "object"
+}

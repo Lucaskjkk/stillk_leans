@@ -1,0 +1,40 @@
+{
+  "description": "Verifiable pointer into source.",
+  "properties": {
+    "line_end": {
+      "minimum": 1,
+      "title": "Line End",
+      "type": "integer"
+    },
+    "line_start": {
+      "minimum": 1,
+      "title": "Line Start",
+      "type": "integer"
+    },
+    "path": {
+      "description": "Path relative to project root",
+      "title": "Path",
+      "type": "string"
+    },
+    "snippet_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional hash of the evidenced snippet for integrity checks",
+      "title": "Snippet Hash"
+    }
+  },
+  "required": [
+    "path",
+    "line_start",
+    "line_end"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}

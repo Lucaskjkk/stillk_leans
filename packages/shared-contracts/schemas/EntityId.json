@@ -1,0 +1,15 @@
+{
+  "description": "Identifier for a graph/doc entity within a run.",
+  "properties": {
+    "value": {
+      "description": "Opaque entity id",
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "value"
+  ],
+  "title": "EntityId",
+  "type": "object"
+}

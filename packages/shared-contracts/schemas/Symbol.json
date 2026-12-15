@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "EntityId": {
+      "description": "Identifier for a graph/doc entity within a run.",
+      "properties": {
+        "value": {
+          "description": "Opaque entity id",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "EntityId",
+      "type": "object"
+    },
+    "Evidence": {
+      "description": "Verifiable pointer into source.",
+      "properties": {
+        "line_end": {
+          "minimum": 1,
+          "title": "Line End",
+          "type": "integer"
+        },
+        "line_start": {
+          "minimum": 1,
+          "title": "Line Start",
+          "type": "integer"
+        },
+        "path": {
+          "description": "Path relative to project root",
+          "title": "Path",
+          "type": "string"
+        },
+        "snippet_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional hash of the evidenced snippet for integrity checks",
+          "title": "Snippet Hash"
+        }
+      },
+      "required": [
+        "path",
+        "line_start",
+        "line_end"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    }
+  },
+  "description": "Function, method, class, or similar code symbol.",
+  "properties": {
+    "evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "id": {
+      "$ref": "#/$defs/EntityId"
+    },
+    "kind": {
+      "description": "e.g. function, class, method, variable",
+      "title": "Kind",
+      "type": "string"
+    },
+    "language": {
+      "title": "Language",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "qualified_name": {
+      "title": "Qualified Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "name",
+    "qualified_name",
+    "language"
+  ],
+  "title": "Symbol",
+  "type": "object"
+}
