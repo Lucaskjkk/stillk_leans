@@ -787,9 +787,7 @@ pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, Strin
 
 pub fn save_pending_repos(db: &State<DbState>, repos: &[PendingRepo]) -> Result<(), String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let tx = conn
-        .unchecked_transaction()
-        .map_err(|e| e.to_string())?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM pending_repos", [])
         .map_err(|e| e.to_string())?;
     for (index, repo) in repos.iter().enumerate() {

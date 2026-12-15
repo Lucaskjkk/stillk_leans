@@ -37,6 +37,11 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "get_workspace") return null;
     if (cmd === "get_profile") return null;
     if (cmd === "get_auth_session") return authStore.session;
+    if (cmd === "save_auth_session") {
+      authStore.session =
+        (args?.session as typeof authStore.session) ?? authStore.session;
+      return null;
+    }
     if (cmd === "list_projects") return [];
     if (cmd === "list_pending_repos") return authStore.repos;
     if (cmd === "save_pending_repos") {

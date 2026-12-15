@@ -33,6 +33,7 @@ import {
   updateProjectSettings,
   updateWorkspace,
 } from "./lib/api";
+import { migrateLegacyOnboarding } from "./lib/auth";
 import type {
   AnalysisResult,
   AuthSession,
@@ -102,6 +103,7 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
+        await migrateLegacyOnboarding();
         const boot = await getBootstrapState();
         setAuth(boot.auth);
         setRemoteRepos(boot.pendingRepos);

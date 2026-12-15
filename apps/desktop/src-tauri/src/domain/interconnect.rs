@@ -96,10 +96,7 @@ pub fn summarize_interconnect(analysis: &Value) -> Option<InterconnectSummary> {
     let mut degree: HashMap<String, u32> = HashMap::new();
 
     for edge in edges {
-        let edge_type = edge
-            .get("edge_type")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let edge_type = edge.get("edge_type").and_then(|v| v.as_str()).unwrap_or("");
         match edge_type {
             "imports" => import_count += 1,
             "contains" => contains_count += 1,
@@ -138,9 +135,9 @@ pub fn summarize_interconnect(analysis: &Value) -> Option<InterconnectSummary> {
         .take(8)
         .map(|(id, deg)| {
             let entity = by_id.get(id.as_str()).copied();
-            let graph_node = graph_nodes.iter().find(|n| {
-                n.get("id").and_then(|v| v.as_str()) == Some(id.as_str())
-            });
+            let graph_node = graph_nodes
+                .iter()
+                .find(|n| n.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
             let graph_label = graph_node
                 .and_then(|n| n.get("label"))
                 .and_then(|v| v.as_str())
@@ -205,7 +202,13 @@ mod tests {
             }
         });
         let summary = summarize_interconnect(&sample).unwrap();
-        assert_eq!(summary.kind_counts[0], KindCount { kind: "module".into(), count: 2 });
+        assert_eq!(
+            summary.kind_counts[0],
+            KindCount {
+                kind: "module".into(),
+                count: 2
+            }
+        );
         assert_eq!(summary.import_count, 1);
         assert_eq!(summary.contains_count, 1);
         assert_eq!(summary.links[0].from, "services");

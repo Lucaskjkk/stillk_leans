@@ -17,7 +17,7 @@ type Props = {
   error?: string | null;
   initialRepos?: RemoteRepo[];
   onBack: () => void;
-  onContinue: (repos: RemoteRepo[]) => void;
+  onContinue: (repos: RemoteRepo[]) => void | Promise<void>;
 };
 
 function providerBadge(provider: RemoteRepo["provider"]): string {
@@ -39,6 +39,7 @@ export function RepoConnectView({
   const [liveProvider, setLiveProvider] = useState<
     RemoteRepo["provider"] | null
   >(null);
+  const [busyLocal, setBusyLocal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,21 +53,54 @@ export function RepoConnectView({
     };
   }, [url]);
 
-  const addRepo = async () => {
-    const parsed = await parseRemoteRepo(url);
+  const parseAndMerge = async (
+    current: RemoteRepo[],
+    rawUrl: string,
+  ): Promise<RemoteRepo[] | null> => {
+    const parsed = await parseRemoteRepo(rawUrl);
     if (!parsed) {
       setLocalError(
         "Cole uma URL válida do GitHub, Bitbucket ou GitLab (ex.: https://github.com/org/repo).",
       );
-      return;
+      return null;
     }
-    if (repos.some((r) => r.id === parsed.id)) {
+    if (current.some((r) => r.id === parsed.id)) {
       setLocalError("Esse repositório já foi adicionado.");
-      return;
+      return null;
     }
-    setRepos((prev) => [...prev, parsed]);
-    setUrl("");
     setLocalError(null);
+    return [...current, parsed];
+  };
+
+  const addRepo = async () => {
+    if (!url.trim() || busyLocal) return;
+    setBusyLocal(true);
+    try {
+      const next = await parseAndMerge(repos, url);
+      if (!next) return;
+      setRepos(next);
+      setUrl("");
+    } finally {
+      setBusyLocal(false);
+    }
+  };
+
+  const handleContinue = async () => {
+    if (busyLocal) return;
+    setBusyLocal(true);
+    try {
+      let next = repos;
+      if (url.trim()) {
+        const merged = await parseAndMerge(repos, url);
+        if (!merged) return;
+        next = merged;
+        setRepos(next);
+        setUrl("");
+      }
+      await onContinue(next);
+    } finally {
+      setBusyLocal(false);
+    }
   };
 
   const removeRepo = (id: string) => {
@@ -146,7 +180,7 @@ export function RepoConnectView({
                     }
                   }}
                   placeholder="https://github.com/org/app"
-                  disabled={busy}
+                  disabled={busy || busyLocal}
                 />
               </div>
             </div>
@@ -154,7 +188,7 @@ export function RepoConnectView({
               type="button"
               className="btn btn-primary repo-add-btn"
               onClick={addRepo}
-              disabled={busy || !url.trim()}
+              disabled={busy || busyLocal || !url.trim()}
             >
               <Plus size={15} />
               Adicionar
@@ -212,8 +246,8 @@ export function RepoConnectView({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy}
-              onClick={() => onContinue(repos)}
+              disabled={busy || busyLocal}
+              onClick={handleContinue}
             >
               Continuar
               <ArrowRight size={15} />
@@ -222,7 +256,7 @@ export function RepoConnectView({
               type="button"
               className="btn btn-ghost"
               onClick={onBack}
-              disabled={busy}
+              disabled={busy || busyLocal}
             >
               <ArrowLeft size={15} />
               Voltar

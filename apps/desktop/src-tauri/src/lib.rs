@@ -3,11 +3,10 @@ mod domain;
 mod engine;
 
 use db::{
-    AnalysisSummary, AuthSession, BootstrapState, DbState, PendingRepo, Profile, Project,
-    Workspace,
+    AnalysisSummary, AuthSession, BootstrapState, DbState, PendingRepo, Profile, Project, Workspace,
 };
 use domain::interconnect::{summarize_interconnect, InterconnectSummary};
-use domain::paths::sanitize_project_root;
+use domain::paths::{normalize_project_root, resolve_project_root};
 use domain::repo::{detect_repo_provider, parse_remote_repo, RemoteRepo};
 use engine::EnginePingResult;
 use serde_json::Value;
@@ -109,16 +108,9 @@ fn create_project(
     root_path: String,
     workspace_id: Option<String>,
 ) -> Result<Project, String> {
-    let sanitized = sanitize_project_root(&root_path)?;
+    let normalized = normalize_project_root(&root_path)?;
     let id = Uuid::new_v4().to_string();
-    db::upsert_project(
-        &db,
-        &id,
-        workspace_id.as_deref(),
-        &name,
-        &sanitized.to_string_lossy(),
-        "{}",
-    )
+    db::upsert_project(&db, &id, workspace_id.as_deref(), &name, &normalized, "{}")
 }
 
 #[tauri::command]
@@ -143,9 +135,9 @@ fn analyze_project(
     postgres_dsn: Option<String>,
     postgres_schema: Option<String>,
 ) -> Result<Value, String> {
-    let sanitized = sanitize_project_root(&root_path)?;
+    let resolved = resolve_project_root(&root_path)?;
     let result = engine::analyze_project(
-        &sanitized.to_string_lossy(),
+        &resolved.to_string_lossy(),
         postgres_dsn.filter(|s| !s.trim().is_empty()),
         postgres_schema,
     )?;
@@ -169,10 +161,10 @@ fn run_impact(
     target_qualified_name: String,
     change_kind: String,
 ) -> Result<Value, String> {
-    let sanitized = sanitize_project_root(&root_path)?;
+    let resolved = resolve_project_root(&root_path)?;
     let analysis = db::latest_result(&db, &project_id)?;
     let report = engine::impact_query(
-        &sanitized.to_string_lossy(),
+        &resolved.to_string_lossy(),
         &target_qualified_name,
         &change_kind,
         analysis,
@@ -239,6 +231,14 @@ fn create_local_auth_session(
 }
 
 #[tauri::command]
+fn save_auth_session(db: tauri::State<DbState>, session: AuthSession) -> Result<(), String> {
+    if session.provider.trim().is_empty() || session.display_name.trim().is_empty() {
+        return Err("sessão inválida".into());
+    }
+    db::save_auth_session(&db, &session)
+}
+
+#[tauri::command]
 fn clear_auth_session(db: tauri::State<DbState>) -> Result<(), String> {
     db::clear_auth_session(&db)
 }
@@ -249,10 +249,7 @@ fn list_pending_repos(db: tauri::State<DbState>) -> Result<Vec<PendingRepo>, Str
 }
 
 #[tauri::command]
-fn save_pending_repos(
-    db: tauri::State<DbState>,
-    repos: Vec<PendingRepo>,
-) -> Result<(), String> {
+fn save_pending_repos(db: tauri::State<DbState>, repos: Vec<PendingRepo>) -> Result<(), String> {
     for repo in &repos {
         if parse_remote_repo(&repo.url).is_none() {
             return Err(format!("repositório inválido: {}", repo.url));
@@ -317,6 +314,7 @@ pub fn run() {
             parse_remote_repo_cmd,
             get_auth_session,
             create_local_auth_session,
+            save_auth_session,
             clear_auth_session,
             list_pending_repos,
             save_pending_repos,

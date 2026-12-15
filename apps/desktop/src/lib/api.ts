@@ -171,6 +171,10 @@ export async function createLocalAuthSession(
   return invoke("create_local_auth_session", { provider });
 }
 
+export async function saveAuthSession(session: AuthSession): Promise<void> {
+  return invoke("save_auth_session", { session });
+}
+
 export async function clearAuthSession(): Promise<void> {
   return invoke("clear_auth_session");
 }

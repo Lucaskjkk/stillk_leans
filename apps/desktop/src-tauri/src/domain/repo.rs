@@ -60,32 +60,38 @@ pub fn parse_remote_repo(url: &str) -> Option<RemoteRepo> {
             normalized = format!("https://{host}/{path}");
             normalized = normalized.trim_end_matches(".git").to_string();
         }
-    }
-    if let Some(rest) = normalized.strip_prefix("gh:") {
+    } else if let Some(rest) = normalized.strip_prefix("gh:") {
         normalized = format!("https://github.com/{rest}");
+    } else if let Some(rest) = strip_scheme_ci(&normalized, "ssh://") {
+        let rest = rest.strip_prefix("git@").unwrap_or(rest);
+        if let Some((host, path)) = rest.split_once('/') {
+            normalized = format!("https://{host}/{path}");
+        } else {
+            return None;
+        }
     }
 
-    let with_scheme = if normalized.starts_with("http://") || normalized.starts_with("https://") {
-        normalized
+    let with_scheme = if has_http_scheme(&normalized) {
+        force_https_scheme(&normalized)
     } else {
         format!("https://{normalized}")
     };
 
-    let without_scheme = with_scheme
-        .strip_prefix("https://")
-        .or_else(|| with_scheme.strip_prefix("http://"))?;
+    let without_scheme = strip_scheme_ci(&with_scheme, "https://")
+        .or_else(|| strip_scheme_ci(&with_scheme, "http://"))?;
     let (host_and_path, _) = without_scheme
         .split_once('?')
         .unwrap_or((without_scheme, ""));
-    let (host_and_path, _) = host_and_path
-        .split_once('#')
-        .unwrap_or((host_and_path, ""));
+    let (host_and_path, _) = host_and_path.split_once('#').unwrap_or((host_and_path, ""));
     let mut parts = host_and_path.split('/').filter(|p| !p.is_empty());
     let host = parts.next()?;
     let owner = parts.next()?.to_string();
-    let name = parts.next()?.to_string();
+    let mut name = parts.next()?.to_string();
     if owner.is_empty() || name.is_empty() {
         return None;
+    }
+    if let Some(stripped) = name.strip_suffix(".git") {
+        name = stripped.to_string();
     }
 
     let canonical = format!("https://{host}/{owner}/{name}");
@@ -97,6 +103,32 @@ pub fn parse_remote_repo(url: &str) -> Option<RemoteRepo> {
         owner,
         name,
     })
+}
+
+fn has_http_scheme(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+fn strip_scheme_ci<'a>(value: &'a str, scheme: &str) -> Option<&'a str> {
+    if value.len() < scheme.len() {
+        return None;
+    }
+    if value[..scheme.len()].eq_ignore_ascii_case(scheme) {
+        Some(&value[scheme.len()..])
+    } else {
+        None
+    }
+}
+
+fn force_https_scheme(value: &str) -> String {
+    if let Some(rest) = strip_scheme_ci(value, "https://") {
+        format!("https://{rest}")
+    } else if let Some(rest) = strip_scheme_ci(value, "http://") {
+        format!("https://{rest}")
+    } else {
+        value.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -134,6 +166,10 @@ mod tests {
         assert_eq!(ssh.id, "github:acme/widget");
         let gh = parse_remote_repo("gh:acme/widget").unwrap();
         assert_eq!(gh.url, "https://github.com/acme/widget");
+        let ssh_url = parse_remote_repo("ssh://git@github.com/acme/widget.git").unwrap();
+        assert_eq!(ssh_url.id, "github:acme/widget");
+        let upper = parse_remote_repo("HTTPS://github.com/acme/widget").unwrap();
+        assert_eq!(upper.url, "https://github.com/acme/widget");
     }
 
     #[test]
