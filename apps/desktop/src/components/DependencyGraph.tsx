@@ -30,10 +30,10 @@ export function DependencyGraph({ analysis }: Props) {
         position: { x: col * 220, y: row * 120 },
         data: { label: `${n.label}` },
         style: {
-          background: "rgba(17,17,20,0.95)",
-          color: "#f4f4f5",
-          border: "1px solid rgba(59,139,255,0.35)",
-          borderRadius: 12,
+          background: "#161b22",
+          color: "#e6edf3",
+          border: "1px solid rgba(63,185,80,0.45)",
+          borderRadius: 8,
           fontSize: 12,
           padding: 8,
           minWidth: 120,
@@ -50,8 +50,8 @@ export function DependencyGraph({ analysis }: Props) {
         target: e.to_id,
         label: e.edge_type,
         animated: e.edge_type === "imports",
-        style: { stroke: "rgba(106,168,255,0.55)" },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#6aa8ff" },
+        style: { stroke: "rgba(86,211,100,0.55)" },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#56d364" },
       }));
 
     return { nodes, edges };
@@ -66,8 +66,8 @@ export function DependencyGraph({ analysis }: Props) {
       <ReactFlow nodes={nodes} edges={edges} fitView minZoom={0.2}>
         <Background color="#222" gap={22} />
         <MiniMap
-          style={{ background: "#0a0a0c" }}
-          nodeColor={() => "#3b8bff"}
+          style={{ background: "#010409" }}
+          nodeColor={() => "#3fb950"}
         />
         <Controls />
       </ReactFlow>

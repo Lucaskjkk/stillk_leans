@@ -8,8 +8,23 @@ use tauri::{AppHandle, Manager, State};
 pub struct DbState(pub Mutex<Connection>);
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+    pub members: Vec<WorkspaceMember>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct WorkspaceMember {
+    pub email: String,
+    pub role: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Project {
     pub id: String,
+    pub workspace_id: Option<String>,
     pub name: String,
     pub root_path: String,
     pub created_at: String,
@@ -43,8 +58,21 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     conn.execute_batch(
         r#"
         PRAGMA foreign_keys = ON;
+        CREATE TABLE IF NOT EXISTS workspaces (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS workspace_members (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+          email TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'member',
+          UNIQUE(workspace_id, email)
+        );
         CREATE TABLE IF NOT EXISTS projects (
           id TEXT PRIMARY KEY,
+          workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
           name TEXT NOT NULL,
           root_path TEXT NOT NULL UNIQUE,
           created_at TEXT NOT NULL,
@@ -104,14 +132,110 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
         "#,
     )
     .map_err(|e| format!("migrate sqlite: {e}"))?;
+    // Lightweight migration for older alpha DBs
+    let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_id TEXT", []);
     Ok(conn)
+}
+
+pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let workspace = conn.query_row(
+        "SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC LIMIT 1",
+        [],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        },
+    );
+    match workspace {
+        Ok((id, name, created_at)) => {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT email, role FROM workspace_members
+                     WHERE workspace_id = ?1 ORDER BY email ASC",
+                )
+                .map_err(|e| e.to_string())?;
+            let members = stmt
+                .query_map(params![id], |row| {
+                    Ok(WorkspaceMember {
+                        email: row.get(0)?,
+                        role: row.get(1)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            Ok(Some(Workspace {
+                id,
+                name,
+                created_at,
+                members,
+            }))
+        }
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn create_workspace(
+    db: &State<DbState>,
+    id: &str,
+    name: &str,
+    member_emails: &[String],
+) -> Result<Workspace, String> {
+    if member_emails.len() > 2 {
+        return Err("workspace accepts at most 2 invited people".into());
+    }
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let existing: i64 = conn
+        .query_row("SELECT COUNT(*) FROM workspaces", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if existing > 0 {
+        return Err("a local workspace already exists".into());
+    }
+
+    let now = chrono_now();
+    conn.execute(
+        "INSERT INTO workspaces (id, name, created_at) VALUES (?1, ?2, ?3)",
+        params![id, name, now],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let mut members = Vec::new();
+    for email in member_emails {
+        let trimmed = email.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let member_id = uuid_v4();
+        conn.execute(
+            "INSERT INTO workspace_members (id, workspace_id, email, role)
+             VALUES (?1, ?2, ?3, 'member')",
+            params![member_id, id, trimmed],
+        )
+        .map_err(|e| e.to_string())?;
+        members.push(WorkspaceMember {
+            email: trimmed.to_string(),
+            role: "member".into(),
+        });
+    }
+
+    Ok(Workspace {
+        id: id.to_string(),
+        name: name.to_string(),
+        created_at: now,
+        members,
+    })
 }
 
 pub fn list_projects(db: &State<DbState>) -> Result<Vec<Project>, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, name, root_path, created_at, last_analyzed_at, settings_json
+            "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
              FROM projects ORDER BY created_at DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -119,11 +243,12 @@ pub fn list_projects(db: &State<DbState>) -> Result<Vec<Project>, String> {
         .query_map([], |row| {
             Ok(Project {
                 id: row.get(0)?,
-                name: row.get(1)?,
-                root_path: row.get(2)?,
-                created_at: row.get(3)?,
-                last_analyzed_at: row.get(4)?,
-                settings_json: row.get(5)?,
+                workspace_id: row.get(1)?,
+                name: row.get(2)?,
+                root_path: row.get(3)?,
+                created_at: row.get(4)?,
+                last_analyzed_at: row.get(5)?,
+                settings_json: row.get(6)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -134,6 +259,7 @@ pub fn list_projects(db: &State<DbState>) -> Result<Vec<Project>, String> {
 pub fn upsert_project(
     db: &State<DbState>,
     id: &str,
+    workspace_id: Option<&str>,
     name: &str,
     root_path: &str,
     settings_json: &str,
@@ -141,26 +267,29 @@ pub fn upsert_project(
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let now = chrono_now();
     conn.execute(
-        "INSERT INTO projects (id, name, root_path, created_at, settings_json)
-         VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO projects (id, workspace_id, name, root_path, created_at, settings_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(root_path) DO UPDATE SET
            name=excluded.name,
+           workspace_id=COALESCE(excluded.workspace_id, projects.workspace_id),
            settings_json=excluded.settings_json",
-        params![id, name, root_path, now, settings_json],
+        params![id, workspace_id, name, root_path, now, settings_json],
     )
     .map_err(|e| e.to_string())?;
 
     conn.query_row(
-        "SELECT id, name, root_path, created_at, last_analyzed_at, settings_json FROM projects WHERE root_path = ?1",
+        "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
+         FROM projects WHERE root_path = ?1",
         params![root_path],
         |row| {
             Ok(Project {
                 id: row.get(0)?,
-                name: row.get(1)?,
-                root_path: row.get(2)?,
-                created_at: row.get(3)?,
-                last_analyzed_at: row.get(4)?,
-                settings_json: row.get(5)?,
+                workspace_id: row.get(1)?,
+                name: row.get(2)?,
+                root_path: row.get(3)?,
+                created_at: row.get(4)?,
+                last_analyzed_at: row.get(5)?,
+                settings_json: row.get(6)?,
             })
         },
     )

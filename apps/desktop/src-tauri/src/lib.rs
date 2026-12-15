@@ -1,7 +1,7 @@
 mod db;
 mod engine;
 
-use db::{AnalysisSummary, DbState, Project};
+use db::{AnalysisSummary, DbState, Project, Workspace};
 use engine::EnginePingResult;
 use serde_json::Value;
 use tauri::Manager;
@@ -18,6 +18,29 @@ fn engine_ping(message: String) -> Result<EnginePingResult, String> {
 }
 
 #[tauri::command]
+fn get_workspace(db: tauri::State<DbState>) -> Result<Option<Workspace>, String> {
+    db::get_workspace(&db)
+}
+
+#[tauri::command]
+fn create_workspace(
+    db: tauri::State<DbState>,
+    name: String,
+    member_emails: Vec<String>,
+) -> Result<Workspace, String> {
+    let cleaned: Vec<String> = member_emails
+        .into_iter()
+        .map(|e| e.trim().to_string())
+        .filter(|e| !e.is_empty())
+        .collect();
+    if cleaned.len() > 2 {
+        return Err("você pode chamar no máximo 2 pessoas".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    db::create_workspace(&db, &id, name.trim(), &cleaned)
+}
+
+#[tauri::command]
 fn list_projects(db: tauri::State<DbState>) -> Result<Vec<Project>, String> {
     db::list_projects(&db)
 }
@@ -27,9 +50,10 @@ fn create_project(
     db: tauri::State<DbState>,
     name: String,
     root_path: String,
+    workspace_id: Option<String>,
 ) -> Result<Project, String> {
     let id = Uuid::new_v4().to_string();
-    db::upsert_project(&db, &id, &name, &root_path, "{}")
+    db::upsert_project(&db, &id, workspace_id.as_deref(), &name, &root_path, "{}")
 }
 
 #[tauri::command]
@@ -106,6 +130,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             engine_ping,
+            get_workspace,
+            create_workspace,
             list_projects,
             create_project,
             delete_project,

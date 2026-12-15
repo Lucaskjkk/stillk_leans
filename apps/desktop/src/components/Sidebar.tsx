@@ -13,26 +13,32 @@ const items: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
   { id: "home", label: "Projetos", icon: Home },
   { id: "overview", label: "Overview", icon: Boxes },
   { id: "graph", label: "Arquitetura", icon: Network },
-  { id: "docs", label: "Documentação", icon: FileText },
+  { id: "docs", label: "Docs", icon: FileText },
   { id: "impact", label: "Impacto", icon: GitBranch },
   { id: "database", label: "Dados", icon: Database },
-  { id: "settings", label: "Configurações", icon: Settings },
+  { id: "settings", label: "Config", icon: Settings },
 ];
 
 type Props = {
   view: ViewId;
   onChange: (view: ViewId) => void;
   projectName?: string | null;
+  workspaceName?: string | null;
 };
 
-export function Sidebar({ view, onChange, projectName }: Props) {
+export function Sidebar({
+  view,
+  onChange,
+  projectName,
+  workspaceName,
+}: Props) {
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">SL</div>
         <div className="brand-text">
           <strong>Stillk Lens</strong>
-          <span>Software intelligence</span>
+          <span>oss · local-first</span>
         </div>
       </div>
 
@@ -47,7 +53,7 @@ export function Sidebar({ view, onChange, projectName }: Props) {
               className={`nav-btn${active ? " active" : ""}`}
               onClick={() => onChange(item.id)}
             >
-              <Icon size={16} />
+              <Icon size={15} />
               {item.label}
             </button>
           );
@@ -55,9 +61,8 @@ export function Sidebar({ view, onChange, projectName }: Props) {
       </nav>
 
       <div className="sidebar-footer">
-        {projectName
-          ? `Projeto ativo: ${projectName}`
-          : "Alpha local-first. Código permanece no seu Mac."}
+        {workspaceName ? `ws/${workspaceName}` : "sem workspace"}
+        {projectName ? `\nproj/${projectName}` : ""}
       </div>
     </aside>
   );

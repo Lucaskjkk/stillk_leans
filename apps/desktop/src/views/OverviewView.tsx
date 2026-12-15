@@ -68,7 +68,7 @@ export function OverviewView({
 
           <div style={{ marginTop: "1.25rem" }} className="actions">
             {languages.map((lang) => (
-              <span key={lang} className="badge electric">
+              <span key={lang} className="badge accent">
                 {lang}
               </span>
             ))}

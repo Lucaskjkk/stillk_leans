@@ -4,6 +4,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
 import { Sidebar } from "./components/Sidebar";
 import { DependencyGraph } from "./components/DependencyGraph";
+import { WelcomeView } from "./views/WelcomeView";
+import { WorkspaceSetupView } from "./views/WorkspaceSetupView";
 import { HomeView } from "./views/HomeView";
 import { OverviewView } from "./views/OverviewView";
 import { DocsView } from "./views/DocsView";
@@ -13,8 +15,10 @@ import { SettingsView } from "./views/SettingsView";
 import {
   analyzeProject,
   createProject,
+  createWorkspace,
   deleteProject,
   getLatestAnalysis,
+  getWorkspace,
   listImpactReports,
   listProjects,
   runImpact,
@@ -23,43 +27,48 @@ import {
 import type {
   AnalysisResult,
   ImpactReport,
+  OnboardingStep,
   Project,
   ProjectSettings,
   ViewId,
+  Workspace,
 } from "./lib/types";
 
 const titles: Record<ViewId, { title: string; subtitle: string }> = {
   home: {
     title: "Projetos",
-    subtitle: "Fonte local de conhecimento técnico",
+    subtitle: "Repositórios neste workspace",
   },
   overview: {
     title: "Overview",
-    subtitle: "Sinais da última análise",
+    subtitle: "Resumo da última análise",
   },
   graph: {
     title: "Arquitetura",
-    subtitle: "Grafo interativo de dependências",
+    subtitle: "Grafo de dependências",
   },
   docs: {
     title: "Documentação",
-    subtitle: "Estrutural e verificável",
+    subtitle: "Estrutural, com evidências",
   },
   impact: {
     title: "Impacto",
-    subtitle: "O que muda se você alterar X",
+    subtitle: "O que uma mudança afeta",
   },
   database: {
     title: "Dados",
-    subtitle: "PostgreSQL e referências código↔banco",
+    subtitle: "Postgres e refs código↔banco",
   },
   settings: {
     title: "Configurações",
-    subtitle: "Conexões e preferências do projeto",
+    subtitle: "Conexões do projeto",
   },
 };
 
 function App() {
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [onboarding, setOnboarding] = useState<OnboardingStep>("welcome");
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -76,7 +85,22 @@ function App() {
   }, []);
 
   useEffect(() => {
-    refreshProjects().catch((e) => setError(String(e)));
+    (async () => {
+      try {
+        const ws = await getWorkspace();
+        setWorkspace(ws);
+        if (ws) {
+          setOnboarding("ready");
+          await refreshProjects();
+        } else {
+          setOnboarding("welcome");
+        }
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        setBootstrapping(false);
+      }
+    })();
   }, [refreshProjects]);
 
   const loadAnalysis = useCallback(async (p: Project) => {
@@ -99,17 +123,18 @@ function App() {
   };
 
   const addProject = async () => {
+    if (!workspace) return;
     setBusy(true);
     setError(null);
     try {
       const selected = await open({
         directory: true,
         multiple: false,
-        title: "Selecionar diretório do projeto",
+        title: "Selecionar repositório / pasta",
       });
       if (!selected || Array.isArray(selected)) return;
       const name = selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
-      const created = await createProject(name, selected);
+      const created = await createProject(name, selected, workspace.id);
       await refreshProjects();
       await selectProject(created);
     } catch (e) {
@@ -196,6 +221,68 @@ function App() {
     if (updated) setProject(updated);
   };
 
+  const onCreateWorkspace = async (name: string, emails: string[]) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const ws = await createWorkspace(name, emails);
+      setWorkspace(ws);
+      setOnboarding("ready");
+      setView("home");
+      await refreshProjects();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (bootstrapping) {
+    return (
+      <div className="app-root">
+        <Ambient />
+        <div className="onboarding-screen">
+          <p className="muted" style={{ fontFamily: "var(--font-mono)" }}>
+            carregando…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (onboarding !== "ready" || !workspace) {
+    return (
+      <div className="app-root">
+        <Ambient />
+        <div className="shell onboarding">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={onboarding}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              {onboarding === "welcome" ? (
+                <WelcomeView onStart={() => setOnboarding("workspace")} />
+              ) : (
+                <WorkspaceSetupView
+                  busy={busy}
+                  error={error}
+                  onBack={() => {
+                    setError(null);
+                    setOnboarding("welcome");
+                  }}
+                  onCreate={onCreateWorkspace}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    );
+  }
+
   const meta = titles[view];
 
   return (
@@ -206,6 +293,7 @@ function App() {
           view={view}
           onChange={setView}
           projectName={project?.name}
+          workspaceName={workspace.name}
         />
         <div className="main">
           <header className="topbar">
@@ -213,19 +301,24 @@ function App() {
               <h1>{meta.title}</h1>
               <p>{meta.subtitle}</p>
             </div>
-            {project ? <span className="badge electric">{project.name}</span> : null}
+            {project ? (
+              <span className="badge accent">{project.name}</span>
+            ) : (
+              <span className="badge accent">{workspace.name}</span>
+            )}
           </header>
           <main className="content">
             <AnimatePresence mode="wait">
               <motion.div
                 key={view}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22 }}
               >
                 {view === "home" ? (
                   <HomeView
+                    workspace={workspace}
                     projects={projects}
                     selectedId={project?.id ?? null}
                     onSelect={selectProject}

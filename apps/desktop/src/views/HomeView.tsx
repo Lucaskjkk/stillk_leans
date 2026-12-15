@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
-import { FolderPlus, Trash2 } from "lucide-react";
-import type { Project } from "../lib/types";
+import { FolderGit2, Trash2 } from "lucide-react";
+import type { Project, Workspace } from "../lib/types";
 
 type Props = {
+  workspace: Workspace;
   projects: Project[];
   selectedId: string | null;
   onSelect: (project: Project) => void;
@@ -12,6 +13,7 @@ type Props = {
 };
 
 export function HomeView({
+  workspace,
   projects,
   selectedId,
   onSelect,
@@ -23,16 +25,15 @@ export function HomeView({
     <div>
       <motion.section
         className="hero"
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.35 }}
       >
-        <p className="hero-kicker">Stillk Lens Alpha</p>
-        <h2>Conectou o repositório. Já está entendendo.</h2>
+        <p className="hero-kicker">workspace · {workspace.name}</p>
+        <h2>Adicione um repositório</h2>
         <p className="hero-copy">
-          Transforme código, modelos e banco em conhecimento visual,
-          pesquisável e documentado — local-first, sem enviar source por
-          padrão.
+          Escolha uma pasta local com código. A análise é estática e roda no
+          seu Mac — nada de source enviado por padrão.
         </p>
         <div className="actions">
           <button
@@ -41,10 +42,20 @@ export function HomeView({
             onClick={onAdd}
             disabled={busy}
           >
-            <FolderPlus size={16} />
-            Abrir projeto
+            <FolderGit2 size={16} />
+            Abrir repositório
           </button>
         </div>
+        {workspace.members.length > 0 ? (
+          <p className="muted" style={{ marginTop: 12 }}>
+            Membros:{" "}
+            {workspace.members.map((m) => m.email).join(" · ") || "só você"}
+          </p>
+        ) : (
+          <p className="muted" style={{ marginTop: 12 }}>
+            Workspace sem convites — só você por enquanto.
+          </p>
+        )}
       </motion.section>
 
       <motion.div
@@ -53,21 +64,21 @@ export function HomeView({
         animate="show"
         variants={{
           hidden: {},
-          show: { transition: { staggerChildren: 0.06 } },
+          show: { transition: { staggerChildren: 0.05 } },
         }}
       >
         {projects.length === 0 ? (
           <motion.div
             className="card"
             variants={{
-              hidden: { opacity: 0, y: 10 },
+              hidden: { opacity: 0, y: 8 },
               show: { opacity: 1, y: 0 },
             }}
           >
-            <h3>Nenhum projeto ainda</h3>
+            <h3>Nenhum projeto</h3>
             <p>
-              Selecione uma pasta com código Python/Django para começar a
-              análise estática.
+              Depois de abrir um repositório, ele aparece aqui para análise,
+              docs e grafo.
             </p>
           </motion.div>
         ) : (
@@ -76,13 +87,13 @@ export function HomeView({
               key={project.id}
               className="card"
               variants={{
-                hidden: { opacity: 0, y: 10 },
+                hidden: { opacity: 0, y: 8 },
                 show: { opacity: 1, y: 0 },
               }}
               style={{
                 outline:
                   selectedId === project.id
-                    ? "1px solid rgba(59,139,255,0.55)"
+                    ? "1px solid rgba(63,185,80,0.55)"
                     : undefined,
               }}
             >
@@ -94,12 +105,14 @@ export function HomeView({
                   if (e.key === "Enter") onSelect(project);
                 }}
               >
-                <h3>{project.name}</h3>
-                <p>{project.root_path}</p>
+                <h3 title={project.name}>{project.name}</h3>
+                <span className="card-path" title={project.root_path}>
+                  {project.root_path}
+                </span>
                 <p style={{ marginTop: 8 }}>
                   {project.last_analyzed_at
                     ? `Analisado · ${project.last_analyzed_at}`
-                    : "Ainda sem análise"}
+                    : "Sem análise ainda"}
                 </p>
               </div>
               <div className="actions" style={{ marginTop: 12 }}>

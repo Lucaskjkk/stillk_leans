@@ -1,5 +1,18 @@
+export type WorkspaceMember = {
+  email: string;
+  role: string;
+};
+
+export type Workspace = {
+  id: string;
+  name: string;
+  created_at: string;
+  members: WorkspaceMember[];
+};
+
 export type Project = {
   id: string;
+  workspace_id?: string | null;
   name: string;
   root_path: string;
   created_at: string;
@@ -122,3 +135,5 @@ export type ViewId =
   | "impact"
   | "database"
   | "settings";
+
+export type OnboardingStep = "welcome" | "workspace" | "ready";

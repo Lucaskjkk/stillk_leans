@@ -1,5 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AnalysisResult, ImpactReport, Project } from "./types";
+import type { AnalysisResult, ImpactReport, Project, Workspace } from "./types";
+
+export async function getWorkspace(): Promise<Workspace | null> {
+  return invoke("get_workspace");
+}
+
+export async function createWorkspace(
+  name: string,
+  memberEmails: string[],
+): Promise<Workspace> {
+  return invoke("create_workspace", { name, memberEmails });
+}
 
 export async function listProjects(): Promise<Project[]> {
   return invoke("list_projects");
@@ -8,8 +19,13 @@ export async function listProjects(): Promise<Project[]> {
 export async function createProject(
   name: string,
   rootPath: string,
+  workspaceId?: string | null,
 ): Promise<Project> {
-  return invoke("create_project", { name, rootPath });
+  return invoke("create_project", {
+    name,
+    rootPath,
+    workspaceId: workspaceId ?? null,
+  });
 }
 
 export async function deleteProject(projectId: string): Promise<void> {

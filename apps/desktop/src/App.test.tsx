@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string) => {
+    if (cmd === "get_workspace") return null;
     if (cmd === "list_projects") return [];
     if (cmd === "engine_ping")
       return { message: "health", engine_version: "0.1.0" };
@@ -17,9 +18,9 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import App from "./App";
 
 describe("App", () => {
-  it("renders Stillk Lens shell", async () => {
+  it("shows welcome onboarding", async () => {
     render(<App />);
-    expect(await screen.findByText("Stillk Lens")).toBeTruthy();
-    expect(screen.getByText(/Conectou o repositório/i)).toBeTruthy();
+    expect(await screen.findByText("Bem-vindo.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /começar/i })).toBeTruthy();
   });
 });

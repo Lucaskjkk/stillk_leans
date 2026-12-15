@@ -113,7 +113,7 @@ export function ImpactView({
                       {e.file_path}:{e.line_start}
                     </p>
                   </div>
-                  <span className="badge electric">{e.kind}</span>
+                  <span className="badge accent">{e.kind}</span>
                 </div>
               ))}
             </div>

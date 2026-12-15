@@ -56,7 +56,7 @@ export function DocsView({ analysis }: Props) {
                 <strong style={{ fontSize: "0.9rem" }}>{doc.title}</strong>
                 <p className="muted">{doc.summary || doc.responsibility}</p>
               </div>
-              <span className="badge">
+              <span className="badge accent">
                 {String(doc.body_json?.kind || "doc")}
               </span>
             </button>
