@@ -1,5 +1,12 @@
 import { motion } from "framer-motion";
-import { FolderGit2, GitBranch, Link2, Trash2, Users } from "lucide-react";
+import {
+  FolderGit2,
+  GitBranch,
+  Link2,
+  Play,
+  Trash2,
+  Users,
+} from "lucide-react";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
 
 type Props = {
@@ -8,6 +15,7 @@ type Props = {
   remoteRepos?: RemoteRepo[];
   selectedId: string | null;
   onSelect: (project: Project) => void;
+  onRun: (project: Project) => void;
   onAdd: () => void;
   onDelete: (project: Project) => void;
   onRemoveRemote?: (repo: RemoteRepo) => void;
@@ -26,6 +34,7 @@ export function HomeView({
   remoteRepos = [],
   selectedId,
   onSelect,
+  onRun,
   onAdd,
   onDelete,
   onRemoveRemote,
@@ -45,8 +54,8 @@ export function HomeView({
             Repositórios <span className="accent">locais</span>
           </h2>
           <p className="page-copy">
-            Pastas no seu disco, análise estática, sem sync automático de
-            source. Abra um repo e o Lens monta o mapa.
+            Abra um repo e rode o projeto — a Stillk monta o mapa do que está
+            interligado (imports, módulos, classes e docs).
           </p>
           <div className="meta-chips">
             <span className="badge accent">
@@ -214,8 +223,18 @@ export function HomeView({
                 >
                   <button
                     type="button"
+                    className="btn btn-primary"
+                    onClick={() => onRun(project)}
+                    disabled={busy}
+                  >
+                    <Play size={14} />
+                    Rodar
+                  </button>
+                  <button
+                    type="button"
                     className="btn"
                     onClick={() => onSelect(project)}
+                    disabled={busy}
                   >
                     Abrir
                   </button>
@@ -224,6 +243,7 @@ export function HomeView({
                     className="btn btn-icon btn-danger"
                     onClick={() => onDelete(project)}
                     aria-label="Remover projeto"
+                    disabled={busy}
                   >
                     <Trash2 size={14} />
                   </button>

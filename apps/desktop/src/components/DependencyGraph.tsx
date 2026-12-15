@@ -13,21 +13,26 @@ import type { AnalysisResult } from "../lib/types";
 
 type Props = {
   analysis: AnalysisResult | null;
+  busy?: boolean;
+  compact?: boolean;
 };
 
-export function DependencyGraph({ analysis }: Props) {
+export function DependencyGraph({ analysis, busy, compact }: Props) {
   const { nodes, edges } = useMemo(() => {
     const graph = analysis?.graph;
     if (!graph) return { nodes: [] as Node[], edges: [] as Edge[] };
 
-    const limitedNodes = graph.nodes.slice(0, 80);
+    const limit = compact ? 36 : 80;
+    const edgeLimit = compact ? 60 : 120;
+    const limitedNodes = graph.nodes.slice(0, limit);
     const ids = new Set(limitedNodes.map((n) => n.id));
+    const cols = compact ? 4 : 6;
     const nodes: Node[] = limitedNodes.map((n, i) => {
-      const col = i % 6;
-      const row = Math.floor(i / 6);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
       return {
         id: n.id,
-        position: { x: col * 220, y: row * 120 },
+        position: { x: col * (compact ? 200 : 220), y: row * (compact ? 100 : 120) },
         data: { label: `${n.label}` },
         style: {
           background: "#161b22",
@@ -43,7 +48,7 @@ export function DependencyGraph({ analysis }: Props) {
 
     const edges: Edge[] = graph.edges
       .filter((e) => ids.has(e.from_id) && ids.has(e.to_id))
-      .slice(0, 120)
+      .slice(0, edgeLimit)
       .map((e) => ({
         id: e.id,
         source: e.from_id,
@@ -55,20 +60,34 @@ export function DependencyGraph({ analysis }: Props) {
       }));
 
     return { nodes, edges };
-  }, [analysis]);
+  }, [analysis, compact]);
+
+  if (busy && !analysis) {
+    return (
+      <div className={`graph-empty${compact ? " compact" : ""}`}>
+        <p className="muted">Rodando análise — o grafo aparece em seguida.</p>
+      </div>
+    );
+  }
 
   if (!analysis) {
-    return <p className="muted">Analise um projeto para ver o grafo.</p>;
+    return (
+      <div className={`graph-empty${compact ? " compact" : ""}`}>
+        <p className="muted">Rode o projeto para ver o grafo interligado.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="graph-wrap">
+    <div className={`graph-wrap${compact ? " compact" : ""}`}>
       <ReactFlow nodes={nodes} edges={edges} fitView minZoom={0.2}>
         <Background color="#222" gap={22} />
-        <MiniMap
-          style={{ background: "#010409" }}
-          nodeColor={() => "#39e67e"}
-        />
+        {!compact ? (
+          <MiniMap
+            style={{ background: "#010409" }}
+            nodeColor={() => "#39e67e"}
+          />
+        ) : null}
         <Controls />
       </ReactFlow>
     </div>

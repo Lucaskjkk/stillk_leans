@@ -1,12 +1,25 @@
 import { motion } from "framer-motion";
-import { Play } from "lucide-react";
-import type { AnalysisResult, Project } from "../lib/types";
+import {
+  ArrowRight,
+  GitBranch,
+  Network,
+  Play,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
+import { DependencyGraph } from "../components/DependencyGraph";
+import {
+  kindLabel,
+  summarizeInterconnect,
+} from "../lib/interconnect";
+import type { AnalysisResult, Project, ViewId } from "../lib/types";
 
 type Props = {
   project: Project | null;
   analysis: AnalysisResult | null;
   busy: boolean;
   onAnalyze: () => void;
+  onNavigate?: (view: ViewId) => void;
   error?: string | null;
 };
 
@@ -15,6 +28,7 @@ export function OverviewView({
   analysis,
   busy,
   onAnalyze,
+  onNavigate,
   error,
 }: Props) {
   if (!project) {
@@ -23,9 +37,12 @@ export function OverviewView({
 
   const stats = analysis?.stats;
   const languages = analysis?.languages?.languages ?? [];
+  const summary = summarizeInterconnect(analysis);
+  const hasMap = Boolean(analysis?.graph?.nodes?.length);
 
   return (
     <motion.div
+      className="overview-stack"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 }}
@@ -33,8 +50,11 @@ export function OverviewView({
       <div className="panel">
         <div className="panel-header">
           <div>
-            <h3 style={{ margin: 0 }}>{project.name}</h3>
-            <p className="muted">{project.root_path}</p>
+            <p className="page-kicker">projeto / run</p>
+            <h3 style={{ margin: "0.2rem 0 0" }}>{project.name}</h3>
+            <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+              {project.root_path}
+            </p>
           </div>
           <button
             type="button"
@@ -42,11 +62,28 @@ export function OverviewView({
             onClick={onAnalyze}
             disabled={busy}
           >
-            <Play size={15} />
-            {busy ? "Analisando…" : "Rodar análise"}
+            {busy ? <RefreshCw size={15} className="spin" /> : <Play size={15} />}
+            {busy
+              ? "Rodando…"
+              : analysis
+                ? "Rodar de novo"
+                : "Rodar projeto"}
           </button>
         </div>
         <div className="panel-body">
+          {busy && !analysis ? (
+            <div className="run-progress">
+              <div className="run-progress-bar" aria-hidden>
+                <span />
+              </div>
+              <strong>Montando o mapa do projeto…</strong>
+              <p className="muted">
+                Lendo módulos, classes, imports e relações. O interligado aparece
+                assim que a análise terminar.
+              </p>
+            </div>
+          ) : null}
+
           <div className="stats">
             <div className="stat">
               <strong>{stats?.entity_count ?? 0}</strong>
@@ -66,25 +103,133 @@ export function OverviewView({
             </div>
           </div>
 
-          <div style={{ marginTop: "1.25rem" }} className="actions">
+          <div style={{ marginTop: "1.1rem" }} className="actions">
             {languages.map((lang) => (
               <span key={lang} className="badge accent">
                 {lang}
               </span>
             ))}
-            {!languages.length ? (
+            {!languages.length && !busy ? (
               <span className="badge">Sem linguagens detectadas ainda</span>
+            ) : null}
+            {summary ? (
+              <>
+                <span className="badge">{summary.importCount} imports</span>
+                <span className="badge">{summary.containsCount} contains</span>
+              </>
             ) : null}
           </div>
 
           {error ? <p className="toast-error">{error}</p> : null}
-          {analysis ? (
+          {analysis && !busy ? (
             <p className="toast-ok">
-              Última análise pronta · run {analysis.run_id.slice(0, 8)}
+              Projeto rodado · run {analysis.run_id.slice(0, 8)} · mapa pronto
             </p>
           ) : null}
         </div>
       </div>
+
+      {summary ? (
+        <div className="interconnect-grid">
+          <section className="panel interconnect-panel">
+            <div className="panel-header">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  <Sparkles size={15} style={{ marginRight: 6 }} />
+                  O que tem no projeto
+                </h3>
+                <p className="muted">Tipos detectados pela análise</p>
+              </div>
+            </div>
+            <div className="panel-body">
+              <ul className="kind-list">
+                {summary.kindCounts.map((item) => (
+                  <li key={item.kind}>
+                    <span>{kindLabel(item.kind)}</span>
+                    <strong>{item.count}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          <section className="panel interconnect-panel">
+            <div className="panel-header">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  <Network size={15} style={{ marginRight: 6 }} />
+                  Hubs (mais ligados)
+                </h3>
+                <p className="muted">Nós com mais conexões</p>
+              </div>
+            </div>
+            <div className="panel-body">
+              <ul className="hub-list">
+                {summary.hubs.map((hub) => (
+                  <li key={hub.id}>
+                    <div>
+                      <strong>{hub.label}</strong>
+                      <span className="muted">{kindLabel(hub.kind)}</span>
+                    </div>
+                    <span className="badge accent">{hub.degree} links</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          <section className="panel interconnect-panel interconnect-wide">
+            <div className="panel-header">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  <GitBranch size={15} style={{ marginRight: 6 }} />
+                  Interligado
+                </h3>
+                <p className="muted">Imports e relações entre entidades</p>
+              </div>
+              {onNavigate ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => onNavigate("graph")}
+                >
+                  Ver grafo
+                  <ArrowRight size={14} />
+                </button>
+              ) : null}
+            </div>
+            <div className="panel-body">
+              {summary.links.length === 0 ? (
+                <p className="muted">Nenhuma relação de import detectada.</p>
+              ) : (
+                <ul className="link-list">
+                  {summary.links.map((link) => (
+                    <li key={link.id}>
+                      <strong>{link.from}</strong>
+                      <span className="link-edge">{link.edgeType}</span>
+                      <strong>{link.to}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {hasMap ? (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h3 style={{ margin: 0 }}>Mapa ao vivo</h3>
+              <p className="muted">Grafo de dependências do último run</p>
+            </div>
+          </div>
+          <div className="panel-body overview-graph">
+            <DependencyGraph analysis={analysis} compact />
+          </div>
+        </section>
+      ) : null}
     </motion.div>
   );
 }
