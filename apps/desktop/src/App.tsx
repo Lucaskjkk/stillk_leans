@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
@@ -83,6 +83,8 @@ function App() {
   const [onboarding, setOnboarding] = useState<OnboardingStep>("welcome");
   const [auth, setAuth] = useState<AuthSession | null>(null);
   const [remoteRepos, setRemoteRepos] = useState<RemoteRepo[]>([]);
+  const remoteReposRef = useRef<RemoteRepo[]>([]);
+  remoteReposRef.current = remoteRepos;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [view, setView] = useState<ViewId>("home");
@@ -439,19 +441,20 @@ function App() {
                     onAdd={addProject}
                     onDelete={removeProject}
                     onAddRemote={async (repo) => {
-                      let next: typeof remoteRepos = [];
-                      setRemoteRepos((prev) => {
-                        next = [...prev.filter((r) => r.id !== repo.id), repo];
-                        return next;
-                      });
+                      const next = [
+                        ...remoteReposRef.current.filter((r) => r.id !== repo.id),
+                        repo,
+                      ];
+                      remoteReposRef.current = next;
+                      setRemoteRepos(next);
                       await savePendingRepos(next);
                     }}
                     onRemoveRemote={async (repo) => {
-                      let next: typeof remoteRepos = [];
-                      setRemoteRepos((prev) => {
-                        next = prev.filter((r) => r.id !== repo.id);
-                        return next;
-                      });
+                      const next = remoteReposRef.current.filter(
+                        (r) => r.id !== repo.id,
+                      );
+                      remoteReposRef.current = next;
+                      setRemoteRepos(next);
                       await savePendingRepos(next);
                     }}
                     busy={busy}
