@@ -3,7 +3,6 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  Link2,
   Plus,
   Sparkles,
   Trash2,
@@ -190,19 +189,7 @@ export function RepoConnectView({
                 </motion.li>
               ))}
             </ul>
-          ) : (
-            <div className="repo-empty-panel">
-              <div className="repo-empty-icon">
-                <Link2 size={18} />
-              </div>
-              <div>
-                <strong>Nenhum remoto ainda</strong>
-                <p className="muted">
-                  Opcional — pode pular e abrir pastas locais no workspace.
-                </p>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {localError || error ? (
             <p className="toast-error">{localError || error}</p>
