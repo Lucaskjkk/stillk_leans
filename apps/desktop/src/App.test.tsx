@@ -36,12 +36,14 @@ describe("App", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /começar/i }));
 
-    expect(await screen.findByText(/Conecte sua/i)).toBeTruthy();
+    expect(await screen.findByText(/Login com/i)).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: /Continuar com GitHub/i }),
     );
 
-    expect(await screen.findByText(/Aponte o/i)).toBeTruthy();
+    expect(await screen.findByText(/Redirecionando para/i)).toBeTruthy();
+    expect(await screen.findByText(/Aponte o/i, {}, { timeout: 3000 })).toBeTruthy();
+
     const input = screen.getByLabelText(/URL do repositório/i);
     fireEvent.change(input, {
       target: { value: "https://github.com/stillk/lens" },
