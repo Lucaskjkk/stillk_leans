@@ -47,7 +47,7 @@ Engine and Desktop must treat these as excluded unless the user explicitly overr
 - Kill sidecar on application quit
 - Timeouts on RPC calls
 
-### Sync and cloud (Etapa 8+)
+### Sync and cloud
 
 - Source code is **not** synced by default
 - Selective artifact kinds only after explicit authorization
@@ -58,7 +58,7 @@ Engine and Desktop must treat these as excluded unless the user explicitly overr
 - Retention and deletion policies documented and enforceable
 - Never rely on UI permissions alone
 
-### AI (Etapa 9+)
+### AI
 
 - No sending source to AI models without explicit user consent
 - Mark provenance (`fact` | `inferred` | `ai`)
