@@ -438,6 +438,14 @@ function App() {
                     onRun={runProject}
                     onAdd={addProject}
                     onDelete={removeProject}
+                    onAddRemote={async (repo) => {
+                      const next = [
+                        ...remoteRepos.filter((r) => r.id !== repo.id),
+                        repo,
+                      ];
+                      await savePendingRepos(next);
+                      setRemoteRepos(next);
+                    }}
                     onRemoveRemote={async (repo) => {
                       const next = remoteRepos.filter((r) => r.id !== repo.id);
                       await savePendingRepos(next);

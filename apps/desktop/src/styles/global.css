@@ -1485,6 +1485,157 @@ a {
   line-height: 1.55;
 }
 
+/* VS Code / Postman-style start screen when no repos yet */
+.start-screen {
+  min-height: min(68vh, 560px);
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 0.5rem;
+}
+
+.start-panel {
+  width: min(460px, 100%);
+}
+
+.start-kicker {
+  margin: 0 0 0.45rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.start-title {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.65rem, 3vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.start-copy {
+  margin: 0 0 1.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  max-width: 36ch;
+}
+
+.start-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.start-action {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(18, 18, 18, 0.92);
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.start-action:hover:not(:disabled),
+.start-action.active {
+  border-color: rgba(57, 230, 126, 0.45);
+  background: rgba(57, 230, 126, 0.06);
+}
+
+.start-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.start-action-icon {
+  flex: 0 0 auto;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.start-action-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.start-action-copy strong {
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.start-action-copy span {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.start-action-chevron {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+.start-remote-form {
+  margin-top: 0.85rem;
+  padding: 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(12, 12, 12, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.home-header h2 {
+  margin-bottom: 0;
+}
+
+.home-remote-form {
+  margin-bottom: 1rem;
+}
+
+.home-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  color: var(--muted-foreground);
+  font-size: 0.88rem;
+}
+
+.home-hint svg {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.home-hint span {
+  flex: 1;
+  min-width: 12rem;
+}
+
 .grid-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
