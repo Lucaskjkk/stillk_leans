@@ -646,30 +646,28 @@ a {
 }
 
 .welcome-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.85rem;
   margin-bottom: 0;
+  gap: 0.85rem;
+  align-items: center;
 }
 
 .welcome-brand strong {
   display: block;
-  font-size: 2.35rem;
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-family: inherit;
+  font-size: clamp(1.55rem, 3.4vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
 
 .onboarding-card .welcome-logo,
 .welcome-logo {
-  width: min(13.5rem, 72vw);
+  width: 4.5rem;
   height: auto;
-  min-width: 0;
+  min-width: 4.5rem;
   min-height: 0;
   aspect-ratio: 3 / 2;
-  border-radius: 28px;
-  animation: welcome-logo-float 3.6s ease-in-out infinite;
+  border-radius: 14px;
 }
 
 .onboarding-card .welcome-logo .brand-logo,
@@ -677,7 +675,7 @@ a {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 22px;
+  border-radius: 12px;
 }
 
 .welcome-actions {
@@ -700,16 +698,6 @@ a {
   transform: translateY(-2px);
 }
 
-@keyframes welcome-logo-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
 @keyframes welcome-cta-glow {
   0%,
   100% {
@@ -725,7 +713,6 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-logo,
   .welcome-start-btn {
     animation: none;
   }
@@ -1645,11 +1632,8 @@ a {
 
   .onboarding-card .welcome-logo,
   .welcome-logo {
-    width: min(10.5rem, 70vw);
-  }
-
-  .welcome-brand strong {
-    font-size: 1.85rem;
+    width: 3.75rem;
+    min-width: 3.75rem;
   }
 }
 
@@ -1662,19 +1646,6 @@ a {
   .welcome-body {
     gap: 1.15rem;
     padding: 1.55rem 1.5rem 1.35rem;
-  }
-
-  .onboarding-card .welcome-logo,
-  .welcome-logo {
-    width: min(9.25rem, 58vw);
-  }
-
-  .welcome-brand {
-    gap: 0.55rem;
-  }
-
-  .welcome-brand strong {
-    font-size: 1.85rem;
   }
 
   .welcome-start-btn {

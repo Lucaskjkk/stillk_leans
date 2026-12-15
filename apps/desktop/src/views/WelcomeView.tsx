@@ -26,13 +26,13 @@ export function WelcomeView({ onStart }: Props) {
 
         <div className="onboarding-body welcome-body">
           <motion.div
-            className="welcome-brand"
+            className="logo-row welcome-brand"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.12, duration: 0.5, ease }}
           >
             <div className="brand-mark brand-mark-logo welcome-logo">
-              <BrandLogo size={216} />
+              <BrandLogo size={72} />
             </div>
             <strong>Stillk Lens</strong>
           </motion.div>
