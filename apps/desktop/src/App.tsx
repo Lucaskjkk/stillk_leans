@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
@@ -56,7 +56,7 @@ const titles: Record<ViewId, { title: string; subtitle: string }> = {
   },
   overview: {
     title: "Overview",
-    subtitle: "Resumo da última análise",
+    subtitle: "Rodar o projeto e ver o interligado",
   },
   graph: {
     title: "Arquitetura",
@@ -134,14 +134,56 @@ function App() {
     const history = await listImpactReports(p.id);
     setImpactHistory(history);
     setImpact(history[0] ?? null);
+    return latest;
   }, []);
+
+  const projectSettings = useCallback((p: Project): ProjectSettings => {
+    try {
+      return JSON.parse(p.settings_json || "{}") as ProjectSettings;
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const runProject = useCallback(
+    async (p: Project) => {
+      setProject(p);
+      setView("overview");
+      setBusy(true);
+      setError(null);
+      try {
+        const cfg = projectSettings(p);
+        const result = await analyzeProject({
+          projectId: p.id,
+          rootPath: p.root_path,
+          postgresDsn: cfg.postgres_dsn,
+          postgresSchema: cfg.postgres_schema,
+        });
+        setAnalysis(result);
+        const list = await refreshProjects();
+        const updated = list.find((item) => item.id === p.id) || p;
+        setProject(updated);
+        const history = await listImpactReports(p.id);
+        setImpactHistory(history);
+        setImpact(history[0] ?? null);
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [projectSettings, refreshProjects],
+  );
 
   const selectProject = async (p: Project) => {
     setProject(p);
     setError(null);
     setView("overview");
     try {
-      await loadAnalysis(p);
+      const latest = await loadAnalysis(p);
+      if (!latest && !p.last_analyzed_at) {
+        await runProject(p);
+      }
     } catch (e) {
       setError(String(e));
     }
@@ -161,10 +203,10 @@ function App() {
       const name = selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
       const created = await createProject(name, selected, workspace.id);
       await refreshProjects();
-      await selectProject(created);
+      setBusy(false);
+      await runProject(created);
     } catch (e) {
       setError(String(e));
-    } finally {
       setBusy(false);
     }
   };
@@ -186,35 +228,9 @@ function App() {
     }
   };
 
-  const settings = useMemo(() => {
-    if (!project) return {} as ProjectSettings;
-    try {
-      return JSON.parse(project.settings_json || "{}") as ProjectSettings;
-    } catch {
-      return {} as ProjectSettings;
-    }
-  }, [project]);
-
   const onAnalyze = async () => {
     if (!project) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await analyzeProject({
-        projectId: project.id,
-        rootPath: project.root_path,
-        postgresDsn: settings.postgres_dsn,
-        postgresSchema: settings.postgres_schema,
-      });
-      setAnalysis(result);
-      const list = await refreshProjects();
-      const updated = list.find((p) => p.id === project.id) || project;
-      setProject(updated);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
+    await runProject(project);
   };
 
   const onImpact = async (target: string, changeKind: string) => {
@@ -428,6 +444,7 @@ function App() {
                     remoteRepos={remoteRepos}
                     selectedId={project?.id ?? null}
                     onSelect={selectProject}
+                    onRun={runProject}
                     onAdd={addProject}
                     onDelete={removeProject}
                     onRemoveRemote={(repo) => {
@@ -444,11 +461,12 @@ function App() {
                     analysis={analysis}
                     busy={busy}
                     onAnalyze={onAnalyze}
+                    onNavigate={setView}
                     error={error}
                   />
                 ) : null}
                 {view === "graph" ? (
-                  <DependencyGraph analysis={analysis} />
+                  <DependencyGraph analysis={analysis} busy={busy} />
                 ) : null}
                 {view === "docs" ? <DocsView analysis={analysis} /> : null}
                 {view === "impact" ? (
