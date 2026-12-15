@@ -1,9 +1,30 @@
-import { describe, expect, it } from "vitest";
-import { parseRemoteRepo, detectRepoProvider } from "./auth";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-describe("auth repo parsing", () => {
-  it("parses github https urls", () => {
-    const repo = parseRemoteRepo("https://github.com/acme/widget.git");
+const invoke = vi.fn();
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+}));
+
+import { detectRepoProvider, parseRemoteRepo } from "./auth";
+
+describe("auth repo parsing via Rust commands", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it("parses github https urls", async () => {
+    invoke.mockResolvedValueOnce({
+      id: "github:acme/widget",
+      provider: "github",
+      url: "https://github.com/acme/widget",
+      owner: "acme",
+      name: "widget",
+    });
+    const repo = await parseRemoteRepo("https://github.com/acme/widget.git");
+    expect(invoke).toHaveBeenCalledWith("parse_remote_repo_cmd", {
+      url: "https://github.com/acme/widget.git",
+    });
     expect(repo).toEqual({
       id: "github:acme/widget",
       provider: "github",
@@ -13,17 +34,19 @@ describe("auth repo parsing", () => {
     });
   });
 
-  it("parses bitbucket and gitlab", () => {
-    expect(detectRepoProvider("https://bitbucket.org/team/app")).toBe(
+  it("detects bitbucket and gitlab", async () => {
+    invoke.mockResolvedValueOnce("bitbucket");
+    expect(await detectRepoProvider("https://bitbucket.org/team/app")).toBe(
       "bitbucket",
     );
-    expect(detectRepoProvider("https://gitlab.com/team/app")).toBe("gitlab");
-    const bb = parseRemoteRepo("https://bitbucket.org/team/app");
-    expect(bb?.owner).toBe("team");
-    expect(bb?.provider).toBe("bitbucket");
+    invoke.mockResolvedValueOnce("gitlab");
+    expect(await detectRepoProvider("https://gitlab.com/team/app")).toBe(
+      "gitlab",
+    );
   });
 
-  it("rejects unknown hosts", () => {
-    expect(parseRemoteRepo("https://example.com/acme/widget")).toBeNull();
+  it("rejects unknown hosts", async () => {
+    invoke.mockResolvedValueOnce(null);
+    expect(await parseRemoteRepo("https://example.com/acme/widget")).toBeNull();
   });
 });

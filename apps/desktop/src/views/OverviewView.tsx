@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -11,6 +12,7 @@ import { DependencyGraph } from "../components/DependencyGraph";
 import {
   kindLabel,
   summarizeInterconnect,
+  type InterconnectSummary,
 } from "../lib/interconnect";
 import type { AnalysisResult, Project, ViewId } from "../lib/types";
 
@@ -31,13 +33,25 @@ export function OverviewView({
   onNavigate,
   error,
 }: Props) {
+  const [summary, setSummary] = useState<InterconnectSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const next = await summarizeInterconnect(analysis);
+      if (!cancelled) setSummary(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [analysis]);
+
   if (!project) {
     return <p className="muted">Selecione um projeto em Projetos.</p>;
   }
 
   const stats = analysis?.stats;
   const languages = analysis?.languages?.languages ?? [];
-  const summary = summarizeInterconnect(analysis);
   const hasMap = Boolean(analysis?.graph?.nodes?.length);
 
   return (

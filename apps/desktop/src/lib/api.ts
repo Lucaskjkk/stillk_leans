@@ -1,11 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisResult,
+  AuthSession,
   ImpactReport,
   Profile,
   Project,
+  RemoteRepo,
   Workspace,
 } from "./types";
+import type { InterconnectSummary } from "./interconnect";
+
+export type BootstrapState = {
+  auth: AuthSession | null;
+  pendingRepos: RemoteRepo[];
+  profile: Profile | null;
+  workspace: Workspace | null;
+  projects: Project[];
+  onboarding: string;
+};
+
+export async function getBootstrapState(): Promise<BootstrapState> {
+  return invoke("get_bootstrap_state");
+}
 
 export async function getProfile(): Promise<Profile | null> {
   return invoke("get_profile");
@@ -131,4 +147,60 @@ export async function enginePing(message: string) {
   return invoke<{ message: string; engine_version: string }>("engine_ping", {
     message,
   });
+}
+
+export async function detectProvider(
+  url: string,
+): Promise<RemoteRepo["provider"] | null> {
+  return invoke("detect_provider", { url });
+}
+
+export async function parseRemoteRepo(
+  url: string,
+): Promise<RemoteRepo | null> {
+  return invoke("parse_remote_repo_cmd", { url });
+}
+
+export async function getAuthSession(): Promise<AuthSession | null> {
+  return invoke("get_auth_session");
+}
+
+export async function createLocalAuthSession(
+  provider: AuthSession["provider"],
+): Promise<AuthSession> {
+  return invoke("create_local_auth_session", { provider });
+}
+
+export async function saveAuthSession(session: AuthSession): Promise<void> {
+  return invoke("save_auth_session", { session });
+}
+
+export async function clearAuthSession(): Promise<void> {
+  return invoke("clear_auth_session");
+}
+
+export async function listPendingRepos(): Promise<RemoteRepo[]> {
+  return invoke("list_pending_repos");
+}
+
+export async function savePendingRepos(repos: RemoteRepo[]): Promise<void> {
+  return invoke("save_pending_repos", { repos });
+}
+
+export async function clearPendingRepos(): Promise<void> {
+  return invoke("clear_pending_repos");
+}
+
+export async function summarizeInterconnect(
+  analysis: AnalysisResult | null | undefined,
+): Promise<InterconnectSummary | null> {
+  return invoke("summarize_interconnect_cmd", {
+    analysis: analysis ?? null,
+  });
+}
+
+export async function summarizeProjectInterconnect(
+  projectId: string,
+): Promise<InterconnectSummary | null> {
+  return invoke("summarize_project_interconnect", { projectId });
 }
