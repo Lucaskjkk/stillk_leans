@@ -20,7 +20,7 @@ import App from "./App";
 describe("App", () => {
   it("shows welcome onboarding", async () => {
     render(<App />);
-    expect(await screen.findByText("Bem-vindo.")).toBeTruthy();
+    expect(await screen.findByText(/Infraestrutura de conhecimento/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /começar/i })).toBeTruthy();
   });
 });

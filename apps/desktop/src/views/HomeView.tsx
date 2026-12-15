@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { FolderGit2, Trash2 } from "lucide-react";
+import { FolderGit2, GitBranch, Trash2, Users } from "lucide-react";
 import type { Project, Workspace } from "../lib/types";
 
 type Props = {
@@ -12,6 +12,12 @@ type Props = {
   busy?: boolean;
 };
 
+function shortPath(path: string): string {
+  const parts = path.split(/[/\\]/).filter(Boolean);
+  if (parts.length <= 3) return path;
+  return `…/${parts.slice(-3).join("/")}`;
+}
+
 export function HomeView({
   workspace,
   projects,
@@ -23,119 +29,134 @@ export function HomeView({
 }: Props) {
   return (
     <div>
-      <motion.section
-        className="hero"
-        initial={{ opacity: 0, y: 10 }}
+      <motion.div
+        className="page-header"
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
+        transition={{ duration: 0.3 }}
       >
-        <p className="hero-kicker">workspace · {workspace.name}</p>
-        <h2>Adicione um repositório</h2>
-        <p className="hero-copy">
-          Escolha uma pasta local com código. A análise é estática e roda no
-          seu Mac — nada de source enviado por padrão.
-        </p>
-        <div className="actions">
+        <div>
+          <p className="page-kicker">workspace / {workspace.name}</p>
+          <h2>
+            Repositórios <span className="accent">locais</span>
+          </h2>
+          <p className="page-copy">
+            Pastas no seu disco, análise estática, sem sync automático de
+            source. Abra um repo e o Lens monta o mapa.
+          </p>
+          <div className="meta-chips">
+            <span className="badge accent">
+              <Users size={11} style={{ marginRight: 4 }} />
+              {workspace.members.length === 0
+                ? "só você"
+                : `${workspace.members.length}/2 membros`}
+            </span>
+            <span className="badge">{projects.length} projetos</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onAdd}
+          disabled={busy}
+        >
+          <FolderGit2 size={15} />
+          Abrir repositório
+        </button>
+      </motion.div>
+
+      {projects.length === 0 ? (
+        <motion.div
+          className="empty-state"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="empty-icon">
+            <GitBranch size={20} />
+          </div>
+          <h3>Nenhum repositório ainda</h3>
+          <p>
+            Abra uma pasta com código Python/Django para gerar grafo, docs e
+            análise de impacto.
+          </p>
           <button
             type="button"
             className="btn btn-primary"
             onClick={onAdd}
             disabled={busy}
           >
-            <FolderGit2 size={16} />
-            Abrir repositório
+            <FolderGit2 size={15} />
+            Escolher pasta
           </button>
-        </div>
-        {workspace.members.length > 0 ? (
-          <p className="muted" style={{ marginTop: 12 }}>
-            Membros:{" "}
-            {workspace.members.map((m) => m.email).join(" · ") || "só você"}
-          </p>
-        ) : (
-          <p className="muted" style={{ marginTop: 12 }}>
-            Workspace sem convites — só você por enquanto.
-          </p>
-        )}
-      </motion.section>
-
-      <motion.div
-        className="grid-cards"
-        initial="hidden"
-        animate="show"
-        variants={{
-          hidden: {},
-          show: { transition: { staggerChildren: 0.05 } },
-        }}
-      >
-        {projects.length === 0 ? (
-          <motion.div
-            className="card"
-            variants={{
-              hidden: { opacity: 0, y: 8 },
-              show: { opacity: 1, y: 0 },
-            }}
-          >
-            <h3>Nenhum projeto</h3>
-            <p>
-              Depois de abrir um repositório, ele aparece aqui para análise,
-              docs e grafo.
-            </p>
-          </motion.div>
-        ) : (
-          projects.map((project) => (
-            <motion.div
-              key={project.id}
-              className="card"
-              variants={{
-                hidden: { opacity: 0, y: 8 },
-                show: { opacity: 1, y: 0 },
-              }}
-              style={{
-                outline:
-                  selectedId === project.id
-                    ? "1px solid rgba(63,185,80,0.55)"
-                    : undefined,
-              }}
-            >
+        </motion.div>
+      ) : (
+        <motion.div
+          className="project-table"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="project-table-head">
+            <span>Projeto</span>
+            <span>Caminho</span>
+            <span>Status</span>
+            <span>Ações</span>
+          </div>
+          {projects.map((project) => {
+            const active = selectedId === project.id;
+            const analyzed = Boolean(project.last_analyzed_at);
+            return (
               <div
-                role="button"
-                tabIndex={0}
+                key={project.id}
+                className={`project-row${active ? " active" : ""}`}
                 onClick={() => onSelect(project)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") onSelect(project);
                 }}
+                role="button"
+                tabIndex={0}
               >
-                <h3 title={project.name}>{project.name}</h3>
-                <span className="card-path" title={project.root_path}>
-                  {project.root_path}
+                <div className="project-name">
+                  <div className="project-icon">
+                    <FolderGit2 size={14} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <strong title={project.name}>{project.name}</strong>
+                    <div className="sub">local · git/fs</div>
+                  </div>
+                </div>
+                <span className="project-path" title={project.root_path}>
+                  {shortPath(project.root_path)}
                 </span>
-                <p style={{ marginTop: 8 }}>
-                  {project.last_analyzed_at
-                    ? `Analisado · ${project.last_analyzed_at}`
-                    : "Sem análise ainda"}
-                </p>
-              </div>
-              <div className="actions" style={{ marginTop: 12 }}>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onSelect(project)}
+                <span className={`status-pill${analyzed ? " ok" : ""}`}>
+                  <span className="pulse" />
+                  {analyzed ? "analisado" : "pendente"}
+                </span>
+                <div
+                  className="row-actions actions"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
                 >
-                  Abrir
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onDelete(project)}
-                  aria-label="Remover projeto"
-                >
-                  <Trash2 size={14} />
-                </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onSelect(project)}
+                  >
+                    Abrir
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-icon btn-danger"
+                    onClick={() => onDelete(project)}
+                    aria-label="Remover projeto"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
-            </motion.div>
-          ))
-        )}
-      </motion.div>
+            );
+          })}
+        </motion.div>
+      )}
     </div>
   );
 }
