@@ -5,6 +5,9 @@ import { Plus, Users } from "lucide-react";
 type Props = {
   busy?: boolean;
   error?: string | null;
+  initialProfileName?: string;
+  initialProfileEmail?: string;
+  linkedRepoCount?: number;
   onCreate: (args: {
     workspaceName: string;
     profileName: string;
@@ -14,9 +17,17 @@ type Props = {
   onBack: () => void;
 };
 
-export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
-  const [profileName, setProfileName] = useState("");
-  const [profileEmail, setProfileEmail] = useState("");
+export function WorkspaceSetupView({
+  busy,
+  error,
+  initialProfileName = "",
+  initialProfileEmail = "",
+  linkedRepoCount = 0,
+  onCreate,
+  onBack,
+}: Props) {
+  const [profileName, setProfileName] = useState(initialProfileName);
+  const [profileEmail, setProfileEmail] = useState(initialProfileEmail);
   const [name, setName] = useState("");
   const [email1, setEmail1] = useState("");
   const [email2, setEmail2] = useState("");
@@ -54,6 +65,9 @@ export function WorkspaceSetupView({ busy, error, onCreate, onBack }: Props) {
           </h2>
           <p className="lede">
             Defina seu perfil, o workspace e chame até duas pessoas.
+            {linkedRepoCount > 0
+              ? ` ${linkedRepoCount} repo(s) remoto(s) já conectado(s).`
+              : ""}
           </p>
 
           <div style={{ display: "grid", gap: "0.85rem" }}>

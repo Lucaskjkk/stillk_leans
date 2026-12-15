@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string) => {
@@ -19,9 +19,41 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import App from "./App";
 
 describe("App", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it("shows welcome onboarding", async () => {
     render(<App />);
-    expect(await screen.findByText(/Infraestrutura de conhecimento/i)).toBeTruthy();
+    expect(
+      await screen.findByText(/Infraestrutura de conhecimento/i),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /começar/i })).toBeTruthy();
+  });
+
+  it("walks login then repo connect before workspace", async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /começar/i }));
+
+    expect(await screen.findByText(/Conecte sua/i)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continuar com GitHub/i }),
+    );
+
+    expect(await screen.findByText(/Aponte o/i)).toBeTruthy();
+    const input = screen.getByLabelText(/URL do repositório/i);
+    fireEvent.change(input, {
+      target: { value: "https://github.com/stillk/lens" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("stillk/lens")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    expect(await screen.findByText(/Monte o espaço do/i)).toBeTruthy();
+    expect(screen.getByDisplayValue(/Dev GitHub/i)).toBeTruthy();
   });
 });
