@@ -309,9 +309,7 @@ function App() {
       <div className="app-root">
         <Ambient />
         <div className="onboarding-screen">
-          <p className="muted" style={{ fontFamily: "var(--font-mono)" }}>
-            carregando…
-          </p>
+          <p className="muted">carregando…</p>
         </div>
       </div>
     );

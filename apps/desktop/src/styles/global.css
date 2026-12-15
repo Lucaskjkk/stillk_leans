@@ -126,7 +126,7 @@ a {
 
 .fc-label {
   position: absolute;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.65rem;
   letter-spacing: 0.08em;
   color: rgba(161, 161, 170, 0.7);
@@ -191,7 +191,7 @@ a {
   box-shadow: 0 0 24px rgba(57, 230, 126, 0.35);
   display: grid;
   place-items: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-weight: 600;
   font-size: 0.72rem;
   color: #04140a;
@@ -240,17 +240,18 @@ a {
 
 .brand-text span {
   color: var(--muted-foreground);
-  font-size: 0.66rem;
-  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }
 
 .nav-label {
   margin: 0.4rem 0.55rem 0.25rem;
   color: #71717a;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .nav {
@@ -326,7 +327,7 @@ a {
   place-items: center;
   background: linear-gradient(145deg, var(--accent), var(--accent-dim));
   color: #04140a;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.68rem;
   font-weight: 600;
   flex-shrink: 0;
@@ -349,8 +350,9 @@ a {
 
 .account-meta span {
   color: var(--muted-foreground);
-  font-size: 0.68rem;
-  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -441,8 +443,9 @@ a {
 
 .settings-nav-item em {
   font-style: normal;
-  font-size: 0.68rem;
-  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
   color: #71717a;
 }
 
@@ -500,15 +503,17 @@ a {
 
 .settings-member-row span {
   color: var(--muted-foreground);
-  font-size: 0.72rem;
-  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }
 
 .settings-member-badge {
   flex-shrink: 0;
   font-style: normal;
-  font-size: 0.68rem;
-  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
   color: var(--accent-soft);
 }
 
@@ -610,7 +615,7 @@ a {
 
 .window-chrome .title {
   margin-left: 0.55rem;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.7rem;
   color: var(--muted-foreground);
 }
@@ -767,7 +772,7 @@ a {
 }
 
 .onboarding-steps .step-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   color: var(--accent);
   min-width: 1.6rem;
   font-size: 0.72rem;
@@ -1180,7 +1185,7 @@ a {
   border-radius: 8px;
   padding: 0.4rem 0.7rem;
   font-size: 0.78rem;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
 }
 
 .segmented button.active {
@@ -1211,9 +1216,10 @@ a {
 .page-kicker {
   margin: 0;
   color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .page-copy {
@@ -1227,8 +1233,22 @@ a {
 .meta-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.35rem;
   margin-top: 0.85rem;
+}
+
+.meta-text {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.meta-dot {
+  color: #52525b;
+  font-size: 0.86rem;
 }
 
 .hero {
@@ -1237,8 +1257,10 @@ a {
 
 .hero-kicker {
   color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   margin: 0 0 0.75rem;
 }
 
@@ -1339,13 +1361,13 @@ a {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) 140px 120px;
   gap: 0.75rem;
-  padding: 0.7rem 1.05rem;
+  padding: 0.75rem 1.05rem;
   border-bottom: 1px solid var(--border);
-  color: #71717a;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   background: rgba(0, 0, 0, 0.35);
 }
 
@@ -1375,22 +1397,7 @@ a {
 }
 
 .project-name {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
   min-width: 0;
-}
-
-.project-icon {
-  width: 2.15rem;
-  height: 2.15rem;
-  border-radius: 10px;
-  border: 1px solid rgba(57, 230, 126, 0.28);
-  background: rgba(57, 230, 126, 0.1);
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
 }
 
 .project-name strong {
@@ -1398,14 +1405,10 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-sans);
   font-size: 0.92rem;
   font-weight: 500;
-}
-
-.project-name .sub {
-  color: var(--muted-foreground);
-  font-size: 0.7rem;
-  font-family: var(--font-mono);
+  letter-spacing: -0.02em;
 }
 
 .card-path,
@@ -1423,28 +1426,17 @@ a {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  font-size: 0.7rem;
-  font-family: var(--font-mono);
+  padding: 0.2rem 0;
+  font-size: 0.84rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: -0.01em;
   color: var(--muted-foreground);
   width: fit-content;
 }
 
 .status-pill.ok {
   color: var(--accent);
-  border-color: rgba(57, 230, 126, 0.35);
-  background: rgba(57, 230, 126, 0.08);
-}
-
-.status-pill .pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
 }
 
 .empty-state {
@@ -1452,22 +1444,8 @@ a {
   border-radius: 16px;
   padding: 2.5rem 1.5rem;
   text-align: center;
-  background:
-    radial-gradient(ellipse at top, rgba(57, 230, 126, 0.08), transparent 55%),
-    rgba(14, 14, 14, 0.85);
+  background: rgba(14, 14, 14, 0.85);
   box-shadow: var(--shadow);
-}
-
-.empty-state .empty-icon {
-  width: 3.1rem;
-  height: 3.1rem;
-  margin: 0 auto 1rem;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  border: 1px solid rgba(57, 230, 126, 0.3);
-  background: rgba(57, 230, 126, 0.08);
-  color: var(--accent);
 }
 
 .empty-state h3 {
@@ -1715,7 +1693,7 @@ a {
 
 .stat strong {
   display: block;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 1.35rem;
   letter-spacing: -0.02em;
   font-weight: 500;
@@ -1733,8 +1711,10 @@ a {
 
 .field label {
   color: var(--muted-foreground);
-  font-size: 0.72rem;
-  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .workspace-setup-card .field label {
@@ -1861,12 +1841,14 @@ a {
 .badge {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--border);
-  padding: 0.18rem 0.55rem;
-  font-size: 0.7rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.78rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: -0.01em;
   color: var(--muted-foreground);
-  font-family: var(--font-mono);
 }
 
 .badge.electric,
