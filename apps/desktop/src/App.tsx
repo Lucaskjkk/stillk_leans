@@ -20,22 +20,19 @@ import {
   createProject,
   createWorkspace,
   deleteProject,
+  getAuthSession,
+  getBootstrapState,
   getLatestAnalysis,
   getProfile,
-  getWorkspace,
   listImpactReports,
   listProjects,
   removeWorkspaceMember,
   runImpact,
+  savePendingRepos,
   updateProfile,
   updateProjectSettings,
   updateWorkspace,
 } from "./lib/api";
-import {
-  loadAuthSession,
-  loadPendingRepos,
-  savePendingRepos,
-} from "./lib/auth";
 import type {
   AnalysisResult,
   AuthSession,
@@ -105,28 +102,20 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
-        const session = loadAuthSession();
-        const pending = loadPendingRepos();
-        setAuth(session);
-        setRemoteRepos(pending);
-        const [ws, me] = await Promise.all([getWorkspace(), getProfile()]);
-        setWorkspace(ws);
-        setProfile(me);
-        if (ws) {
-          setOnboarding("ready");
-          await refreshProjects();
-        } else if (session) {
-          setOnboarding(pending.length > 0 ? "workspace" : "repo");
-        } else {
-          setOnboarding("welcome");
-        }
+        const boot = await getBootstrapState();
+        setAuth(boot.auth);
+        setRemoteRepos(boot.pendingRepos);
+        setWorkspace(boot.workspace);
+        setProfile(boot.profile);
+        setProjects(boot.projects);
+        setOnboarding((boot.onboarding as OnboardingStep) || "welcome");
       } catch (e) {
         setError(String(e));
       } finally {
         setBootstrapping(false);
       }
     })();
-  }, [refreshProjects]);
+  }, []);
 
   const loadAnalysis = useCallback(async (p: Project) => {
     const latest = await getLatestAnalysis(p.id);
@@ -355,8 +344,8 @@ function App() {
                     setError(null);
                     setOnboarding("welcome");
                   }}
-                  onSignedIn={() => {
-                    setAuth(loadAuthSession());
+                  onSignedIn={async () => {
+                    setAuth(await getAuthSession());
                     setError(null);
                     setOnboarding("repo");
                   }}
@@ -371,9 +360,9 @@ function App() {
                     setError(null);
                     setOnboarding("login");
                   }}
-                  onContinue={(repos) => {
+                  onContinue={async (repos) => {
+                    await savePendingRepos(repos);
                     setRemoteRepos(repos);
-                    savePendingRepos(repos);
                     setError(null);
                     setOnboarding("workspace");
                   }}
@@ -447,10 +436,10 @@ function App() {
                     onRun={runProject}
                     onAdd={addProject}
                     onDelete={removeProject}
-                    onRemoveRemote={(repo) => {
+                    onRemoveRemote={async (repo) => {
                       const next = remoteRepos.filter((r) => r.id !== repo.id);
+                      await savePendingRepos(next);
                       setRemoteRepos(next);
-                      savePendingRepos(next);
                     }}
                     busy={busy}
                   />

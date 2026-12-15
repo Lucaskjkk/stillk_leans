@@ -29,11 +29,15 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
   useEffect(() => {
     if (!redirecting) return;
-    const timer = window.setTimeout(() => {
-      createLocalAuthSession(redirecting);
-      onSignedIn(redirecting);
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      await createLocalAuthSession(redirecting);
+      if (!cancelled) onSignedIn(redirecting);
     }, 1400);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [redirecting, onSignedIn]);
 
   return (

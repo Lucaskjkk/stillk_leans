@@ -50,6 +50,36 @@ pub struct AnalysisSummary {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthSession {
+    pub provider: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub avatar_url: Option<String>,
+    pub signed_in_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PendingRepo {
+    pub id: String,
+    pub provider: String,
+    pub url: String,
+    pub owner: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapState {
+    pub auth: Option<AuthSession>,
+    pub pending_repos: Vec<PendingRepo>,
+    pub profile: Option<Profile>,
+    pub workspace: Option<Workspace>,
+    pub projects: Vec<Project>,
+    pub onboarding: String,
+}
+
 fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
@@ -137,6 +167,22 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
           query_json TEXT NOT NULL,
           report_json TEXT NOT NULL,
           created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS auth_session (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          provider TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          email TEXT,
+          avatar_url TEXT,
+          signed_in_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pending_repos (
+          id TEXT PRIMARY KEY,
+          provider TEXT NOT NULL,
+          url TEXT NOT NULL,
+          owner TEXT NOT NULL,
+          name TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_entities_run_kind ON entities(run_id, kind);
         CREATE INDEX IF NOT EXISTS idx_entities_qname ON entities(qualified_name);
@@ -664,14 +710,157 @@ pub fn list_impact_reports(db: &State<DbState>, project_id: &str) -> Result<Vec<
     Ok(out)
 }
 
-fn chrono_now() -> String {
-    // Avoid chrono crate for alpha: RFC3339-ish via system time
+pub fn get_auth_session(db: &State<DbState>) -> Result<Option<AuthSession>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    match conn.query_row(
+        "SELECT provider, display_name, email, avatar_url, signed_in_at
+         FROM auth_session WHERE id = 1",
+        [],
+        |row| {
+            Ok(AuthSession {
+                provider: row.get(0)?,
+                display_name: row.get(1)?,
+                email: row.get(2)?,
+                avatar_url: row.get(3)?,
+                signed_in_at: row.get(4)?,
+            })
+        },
+    ) {
+        Ok(session) => Ok(Some(session)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn save_auth_session(db: &State<DbState>, session: &AuthSession) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    conn.execute(
+        "INSERT INTO auth_session (id, provider, display_name, email, avatar_url, signed_in_at)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO UPDATE SET
+           provider = excluded.provider,
+           display_name = excluded.display_name,
+           email = excluded.email,
+           avatar_url = excluded.avatar_url,
+           signed_in_at = excluded.signed_in_at",
+        params![
+            session.provider,
+            session.display_name,
+            session.email,
+            session.avatar_url,
+            session.signed_in_at
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn clear_auth_session(db: &State<DbState>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    conn.execute("DELETE FROM auth_session", [])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, provider, url, owner, name FROM pending_repos
+             ORDER BY sort_order ASC, name ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(PendingRepo {
+                id: row.get(0)?,
+                provider: row.get(1)?,
+                url: row.get(2)?,
+                owner: row.get(3)?,
+                name: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+pub fn save_pending_repos(db: &State<DbState>, repos: &[PendingRepo]) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM pending_repos", [])
+        .map_err(|e| e.to_string())?;
+    for (index, repo) in repos.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO pending_repos (id, provider, url, owner, name, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                repo.id,
+                repo.provider,
+                repo.url,
+                repo.owner,
+                repo.name,
+                index as i64
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn clear_pending_repos(db: &State<DbState>) -> Result<(), String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    conn.execute("DELETE FROM pending_repos", [])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn get_bootstrap_state(db: &State<DbState>) -> Result<BootstrapState, String> {
+    let auth = get_auth_session(db)?;
+    let pending_repos = list_pending_repos(db)?;
+    let profile = get_profile(db)?;
+    let workspace = get_workspace(db)?;
+    let projects = if workspace.is_some() {
+        list_projects(db)?
+    } else {
+        Vec::new()
+    };
+    let onboarding = if workspace.is_some() {
+        "ready".to_string()
+    } else if auth.is_some() {
+        if pending_repos.is_empty() {
+            "repo".to_string()
+        } else {
+            "workspace".to_string()
+        }
+    } else {
+        "welcome".to_string()
+    };
+    Ok(BootstrapState {
+        auth,
+        pending_repos,
+        profile,
+        workspace,
+        projects,
+        onboarding,
+    })
+}
+
+pub fn rfc3339_now() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    // Epoch seconds are fine for local-first alpha timestamps.
     format!("{secs}")
+}
+
+fn chrono_now() -> String {
+    rfc3339_now()
 }
 
 fn uuid_v4() -> String {

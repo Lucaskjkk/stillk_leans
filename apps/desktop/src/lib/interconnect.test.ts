@@ -1,87 +1,55 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.fn();
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+}));
+
 import { summarizeInterconnect } from "./interconnect";
 import type { AnalysisResult } from "./types";
 
 const sample: AnalysisResult = {
   run_id: "run-1",
-  entities: [
-    {
-      id: "m1",
-      kind: "module",
-      name: "services",
-      qualified_name: "sample_app.services",
-      file_path: "services.py",
-      line_start: 1,
-      line_end: 10,
-    },
-    {
-      id: "m2",
-      kind: "module",
-      name: "models",
-      qualified_name: "sample_app.models",
-      file_path: "models.py",
-      line_start: 1,
-      line_end: 20,
-    },
-    {
-      id: "c1",
-      kind: "django_model",
-      name: "Product",
-      qualified_name: "sample_app.models.Product",
-      file_path: "models.py",
-      line_start: 3,
-      line_end: 12,
-    },
-  ],
-  edges: [
-    {
-      id: "e1",
-      from_id: "m1",
-      to_id: "m2",
-      edge_type: "imports",
-    },
-    {
-      id: "e2",
-      from_id: "m2",
-      to_id: "c1",
-      edge_type: "contains",
-    },
-  ],
+  entities: [],
+  edges: [],
   documents: [],
-  graph: {
-    nodes: [
-      { id: "m1", kind: "module", label: "services" },
-      { id: "m2", kind: "module", label: "models" },
-      { id: "c1", kind: "django_model", label: "Product" },
-    ],
-    edges: [
-      { id: "e1", from_id: "m1", to_id: "m2", edge_type: "imports" },
-      { id: "e2", from_id: "m2", to_id: "c1", edge_type: "contains" },
-    ],
-  },
+  graph: { nodes: [], edges: [] },
   stats: {
-    entity_count: 3,
-    edge_count: 2,
+    entity_count: 0,
+    edge_count: 0,
     document_count: 0,
-    file_count: 2,
+    file_count: 0,
   },
 };
 
-describe("summarizeInterconnect", () => {
-  it("returns null without analysis", () => {
-    expect(summarizeInterconnect(null)).toBeNull();
+describe("summarizeInterconnect via Rust", () => {
+  beforeEach(() => {
+    invoke.mockReset();
   });
 
-  it("summarizes kinds, hubs and non-contains links", () => {
-    const summary = summarizeInterconnect(sample);
+  it("returns null without analysis", async () => {
+    invoke.mockResolvedValueOnce(null);
+    expect(await summarizeInterconnect(null)).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("summarize_interconnect_cmd", {
+      analysis: null,
+    });
+  });
+
+  it("forwards analysis payload to Rust", async () => {
+    invoke.mockResolvedValueOnce({
+      kindCounts: [{ kind: "module", count: 2 }],
+      links: [{ id: "e1", from: "services", to: "models", edgeType: "imports" }],
+      hubs: [{ id: "m1", label: "services", kind: "module", degree: 1 }],
+      importCount: 1,
+      containsCount: 1,
+      otherEdgeCount: 0,
+    });
+    const summary = await summarizeInterconnect(sample);
+    expect(invoke).toHaveBeenCalledWith("summarize_interconnect_cmd", {
+      analysis: sample,
+    });
     expect(summary?.kindCounts[0]).toEqual({ kind: "module", count: 2 });
     expect(summary?.importCount).toBe(1);
-    expect(summary?.containsCount).toBe(1);
-    expect(summary?.links[0]).toMatchObject({
-      from: "services",
-      to: "models",
-      edgeType: "imports",
-    });
-    expect(summary?.hubs[0]?.degree).toBeGreaterThan(0);
   });
 });

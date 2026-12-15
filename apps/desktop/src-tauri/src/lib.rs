@@ -1,7 +1,14 @@
 mod db;
+mod domain;
 mod engine;
 
-use db::{AnalysisSummary, DbState, Profile, Project, Workspace};
+use db::{
+    AnalysisSummary, AuthSession, BootstrapState, DbState, PendingRepo, Profile, Project,
+    Workspace,
+};
+use domain::interconnect::{summarize_interconnect, InterconnectSummary};
+use domain::paths::sanitize_project_root;
+use domain::repo::{detect_repo_provider, parse_remote_repo, RemoteRepo};
 use engine::EnginePingResult;
 use serde_json::Value;
 use tauri::Manager;
@@ -102,8 +109,16 @@ fn create_project(
     root_path: String,
     workspace_id: Option<String>,
 ) -> Result<Project, String> {
+    let sanitized = sanitize_project_root(&root_path)?;
     let id = Uuid::new_v4().to_string();
-    db::upsert_project(&db, &id, workspace_id.as_deref(), &name, &root_path, "{}")
+    db::upsert_project(
+        &db,
+        &id,
+        workspace_id.as_deref(),
+        &name,
+        &sanitized.to_string_lossy(),
+        "{}",
+    )
 }
 
 #[tauri::command]
@@ -128,8 +143,9 @@ fn analyze_project(
     postgres_dsn: Option<String>,
     postgres_schema: Option<String>,
 ) -> Result<Value, String> {
+    let sanitized = sanitize_project_root(&root_path)?;
     let result = engine::analyze_project(
-        &root_path,
+        &sanitized.to_string_lossy(),
         postgres_dsn.filter(|s| !s.trim().is_empty()),
         postgres_schema,
     )?;
@@ -153,8 +169,14 @@ fn run_impact(
     target_qualified_name: String,
     change_kind: String,
 ) -> Result<Value, String> {
+    let sanitized = sanitize_project_root(&root_path)?;
     let analysis = db::latest_result(&db, &project_id)?;
-    let report = engine::impact_query(&root_path, &target_qualified_name, &change_kind, analysis)?;
+    let report = engine::impact_query(
+        &sanitized.to_string_lossy(),
+        &target_qualified_name,
+        &change_kind,
+        analysis,
+    )?;
     db::save_impact(&db, &project_id, &report)?;
     Ok(report)
 }
@@ -165,6 +187,102 @@ fn list_impact_reports(
     project_id: String,
 ) -> Result<Vec<Value>, String> {
     db::list_impact_reports(&db, &project_id)
+}
+
+#[tauri::command]
+fn detect_provider(url: String) -> Option<String> {
+    detect_repo_provider(&url).map(|p| p.as_str().to_string())
+}
+
+#[tauri::command]
+fn parse_remote_repo_cmd(url: String) -> Option<RemoteRepo> {
+    parse_remote_repo(&url)
+}
+
+#[tauri::command]
+fn get_auth_session(db: tauri::State<DbState>) -> Result<Option<AuthSession>, String> {
+    db::get_auth_session(&db)
+}
+
+#[tauri::command]
+fn create_local_auth_session(
+    db: tauri::State<DbState>,
+    provider: String,
+) -> Result<AuthSession, String> {
+    let provider = provider.trim().to_lowercase();
+    let allowed = ["google", "github", "bitbucket", "atlassian", "gitlab"];
+    if !allowed.contains(&provider.as_str()) {
+        return Err("provedor de autenticação inválido".into());
+    }
+    let label = match provider.as_str() {
+        "google" => "Google",
+        "github" => "GitHub",
+        "bitbucket" => "Bitbucket",
+        "atlassian" => "Atlassian / Jira",
+        "gitlab" => "GitLab",
+        _ => "Stillk",
+    };
+    let host = if provider == "atlassian" {
+        "atlassian"
+    } else {
+        provider.as_str()
+    };
+    let session = AuthSession {
+        provider: provider.clone(),
+        display_name: format!("Dev {label}"),
+        email: Some(format!("dev@{host}.local")),
+        avatar_url: None,
+        signed_in_at: db::rfc3339_now(),
+    };
+    db::save_auth_session(&db, &session)?;
+    Ok(session)
+}
+
+#[tauri::command]
+fn clear_auth_session(db: tauri::State<DbState>) -> Result<(), String> {
+    db::clear_auth_session(&db)
+}
+
+#[tauri::command]
+fn list_pending_repos(db: tauri::State<DbState>) -> Result<Vec<PendingRepo>, String> {
+    db::list_pending_repos(&db)
+}
+
+#[tauri::command]
+fn save_pending_repos(
+    db: tauri::State<DbState>,
+    repos: Vec<PendingRepo>,
+) -> Result<(), String> {
+    for repo in &repos {
+        if parse_remote_repo(&repo.url).is_none() {
+            return Err(format!("repositório inválido: {}", repo.url));
+        }
+    }
+    db::save_pending_repos(&db, &repos)
+}
+
+#[tauri::command]
+fn clear_pending_repos(db: tauri::State<DbState>) -> Result<(), String> {
+    db::clear_pending_repos(&db)
+}
+
+#[tauri::command]
+fn get_bootstrap_state(db: tauri::State<DbState>) -> Result<BootstrapState, String> {
+    db::get_bootstrap_state(&db)
+}
+
+#[tauri::command]
+fn summarize_interconnect_cmd(analysis: Option<Value>) -> Option<InterconnectSummary> {
+    analysis.as_ref().and_then(summarize_interconnect)
+}
+
+#[tauri::command]
+fn summarize_project_interconnect(
+    db: tauri::State<DbState>,
+    project_id: String,
+) -> Result<Option<InterconnectSummary>, String> {
+    let analysis = db::latest_result(&db, &project_id)?;
+    Ok(analysis.as_ref().and_then(summarize_interconnect))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -194,7 +312,18 @@ pub fn run() {
             analyze_project,
             get_latest_analysis,
             run_impact,
-            list_impact_reports
+            list_impact_reports,
+            detect_provider,
+            parse_remote_repo_cmd,
+            get_auth_session,
+            create_local_auth_session,
+            clear_auth_session,
+            list_pending_repos,
+            save_pending_repos,
+            clear_pending_repos,
+            get_bootstrap_state,
+            summarize_interconnect_cmd,
+            summarize_project_interconnect
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -36,11 +36,24 @@ export function RepoConnectView({
   const [url, setUrl] = useState("");
   const [repos, setRepos] = useState<RemoteRepo[]>(initialRepos);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [liveProvider, setLiveProvider] = useState<
+    RemoteRepo["provider"] | null
+  >(null);
 
-  const liveProvider = useMemo(() => detectRepoProvider(url), [url]);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const provider = await detectRepoProvider(url);
+      if (!cancelled) setLiveProvider(provider);
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [url]);
 
-  const addRepo = () => {
-    const parsed = parseRemoteRepo(url);
+  const addRepo = async () => {
+    const parsed = await parseRemoteRepo(url);
     if (!parsed) {
       setLocalError(
         "Cole uma URL válida do GitHub, Bitbucket ou GitLab (ex.: https://github.com/org/repo).",
