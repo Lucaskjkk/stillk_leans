@@ -46,6 +46,20 @@ export async function createWorkspace(args: {
   });
 }
 
+export async function addWorkspaceMember(
+  workspaceId: string,
+  email: string,
+): Promise<Workspace> {
+  return invoke("add_workspace_member", { workspaceId, email });
+}
+
+export async function removeWorkspaceMember(
+  workspaceId: string,
+  email: string,
+): Promise<Workspace> {
+  return invoke("remove_workspace_member", { workspaceId, email });
+}
+
 export async function listProjects(): Promise<Project[]> {
   return invoke("list_projects");
 }

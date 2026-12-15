@@ -1,20 +1,102 @@
 import { useEffect, useState } from "react";
-import type { Project, ProjectSettings } from "../lib/types";
+import {
+  Pencil,
+  Settings,
+  Trash2,
+  UserPlus,
+  UserRound,
+  Users,
+} from "lucide-react";
+import type {
+  Profile,
+  Project,
+  ProjectSettings,
+  Workspace,
+} from "../lib/types";
 import { enginePing } from "../lib/api";
 
+type Section = "profile" | "workspace" | "members" | "system";
+
+const sections: Array<{
+  id: Section;
+  label: string;
+  hint: string;
+  icon: typeof UserRound;
+}> = [
+  {
+    id: "profile",
+    label: "Perfil",
+    hint: "Nome e e-mail",
+    icon: UserRound,
+  },
+  {
+    id: "workspace",
+    label: "Workspace",
+    hint: "Nome do espaço",
+    icon: Pencil,
+  },
+  {
+    id: "members",
+    label: "Membros",
+    hint: "Convites e pessoas",
+    icon: Users,
+  },
+  {
+    id: "system",
+    label: "Sistema",
+    hint: "Engine e Postgres",
+    icon: Settings,
+  },
+];
+
 type Props = {
+  profile: Profile | null;
+  workspace: Workspace;
   project: Project | null;
-  onSave: (settings: ProjectSettings) => Promise<void>;
+  onSaveProfile: (displayName: string, email?: string) => Promise<void>;
+  onSaveWorkspace: (name: string) => Promise<void>;
+  onAddMember: (email: string) => Promise<void>;
+  onRemoveMember: (email: string) => Promise<void>;
+  onSaveProjectSettings: (settings: ProjectSettings) => Promise<void>;
 };
 
-export function SettingsView({ project, onSave }: Props) {
+export function SettingsView({
+  profile,
+  workspace,
+  project,
+  onSaveProfile,
+  onSaveWorkspace,
+  onAddMember,
+  onRemoveMember,
+  onSaveProjectSettings,
+}: Props) {
+  const [section, setSection] = useState<Section>("profile");
+  const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
+  const [email, setEmail] = useState(profile?.email ?? "");
+  const [workspaceName, setWorkspaceName] = useState(workspace.name);
+  const [inviteEmail, setInviteEmail] = useState("");
   const [dsn, setDsn] = useState("");
   const [schema, setSchema] = useState("public");
   const [engineStatus, setEngineStatus] = useState("—");
-  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!project) return;
+    setDisplayName(profile?.display_name ?? "");
+    setEmail(profile?.email ?? "");
+  }, [profile]);
+
+  useEffect(() => {
+    setWorkspaceName(workspace.name);
+  }, [workspace.name]);
+
+  useEffect(() => {
+    if (!project) {
+      setDsn("");
+      setSchema("public");
+      return;
+    }
     try {
       const parsed = JSON.parse(project.settings_json || "{}") as ProjectSettings;
       setDsn(parsed.postgres_dsn || "");
@@ -26,61 +108,294 @@ export function SettingsView({ project, onSave }: Props) {
   }, [project]);
 
   useEffect(() => {
+    if (section !== "system") return;
     enginePing("health")
       .then((r) => setEngineStatus(`online · v${r.engine_version}`))
       .catch((e) => setEngineStatus(`offline · ${String(e)}`));
-  }, []);
+  }, [section]);
 
-  if (!project) {
-    return <p className="muted">Selecione um projeto para configurar.</p>;
-  }
+  useEffect(() => {
+    setError(null);
+    setOk(null);
+  }, [section]);
+
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      await fn();
+      setOk(label);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ownerLabel = profile?.display_name?.trim() || "Você";
+  const ownerEmail = profile?.email?.trim() || null;
+  const seatsLeft = Math.max(0, 2 - workspace.members.length);
+  const active = sections.find((s) => s.id === section)!;
 
   return (
-    <div className="panel">
-      <div className="panel-header">
+    <div className="settings-page">
+      <div className="page-header">
         <div>
-          <h3 style={{ margin: 0 }}>Configurações do projeto</h3>
-          <p className="muted">Engine: {engineStatus}</p>
+          <p className="page-kicker">conta / workspace</p>
+          <h2>
+            Configurações <span className="accent">locais</span>
+          </h2>
+          <p className="page-copy">
+            Escolha uma opção ao lado para editar perfil, workspace, membros ou
+            sistema.
+          </p>
         </div>
       </div>
-      <div className="panel-body" style={{ display: "grid", gap: "0.9rem" }}>
-        <div className="field">
-          <label htmlFor="dsn">PostgreSQL DSN (somente leitura)</label>
-          <input
-            id="dsn"
-            value={dsn}
-            onChange={(e) => setDsn(e.target.value)}
-            placeholder="postgresql://readonly:****@localhost:5432/app"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="schema">Schema</label>
-          <input
-            id="schema"
-            value={schema}
-            onChange={(e) => setSchema(e.target.value)}
-          />
-        </div>
-        <p className="muted">
-          Alpha: o DSN fica no SQLite local deste app. Em versões seguintes
-          migramos para o keychain do SO. Nunca sincronize secrets.
-        </p>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={async () => {
-              await onSave({
-                postgres_dsn: dsn,
-                postgres_schema: schema || "public",
-              });
-              setMessage("Configurações salvas.");
-            }}
-          >
-            Salvar
-          </button>
-        </div>
-        {message ? <p className="toast-ok">{message}</p> : null}
+
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Opções de configuração">
+          {sections.map((item) => {
+            const Icon = item.icon;
+            const selected = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`settings-nav-item${selected ? " active" : ""}`}
+                onClick={() => setSection(item.id)}
+              >
+                <Icon size={15} />
+                <span>
+                  <strong>{item.label}</strong>
+                  <em>{item.hint}</em>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <section className="panel settings-panel">
+          <div className="panel-header">
+            <div>
+              <h3 style={{ margin: 0 }}>{active.label}</h3>
+              <p className="muted">{active.hint}</p>
+            </div>
+          </div>
+          <div className="panel-body settings-panel-body">
+            {error ? <p className="toast-error">{error}</p> : null}
+            {ok ? <p className="toast-ok">{ok}</p> : null}
+
+            {section === "profile" ? (
+              <>
+                <div className="field">
+                  <label htmlFor="settings-profile-name">Nome</label>
+                  <input
+                    id="settings-profile-name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="settings-profile-email">E-mail</label>
+                  <input
+                    id="settings-profile-email"
+                    type="email"
+                    value={email ?? ""}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy || !displayName.trim()}
+                    onClick={() =>
+                      run("Perfil salvo.", () =>
+                        onSaveProfile(
+                          displayName.trim(),
+                          email.trim() || undefined,
+                        ),
+                      )
+                    }
+                  >
+                    Salvar perfil
+                  </button>
+                </div>
+              </>
+            ) : null}
+
+            {section === "workspace" ? (
+              <>
+                <div className="field">
+                  <label htmlFor="settings-ws-name">Nome</label>
+                  <input
+                    id="settings-ws-name"
+                    value={workspaceName}
+                    onChange={(e) => setWorkspaceName(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy || !workspaceName.trim()}
+                    onClick={() =>
+                      run("Workspace salvo.", () =>
+                        onSaveWorkspace(workspaceName.trim()),
+                      )
+                    }
+                  >
+                    Salvar workspace
+                  </button>
+                </div>
+              </>
+            ) : null}
+
+            {section === "members" ? (
+              <>
+                <p className="muted" style={{ margin: 0 }}>
+                  Até 2 convidados · {workspace.members.length}/2
+                </p>
+                <div className="settings-member-list">
+                  <div className="settings-member-row">
+                    <div>
+                      <strong>{ownerLabel}</strong>
+                      <span>{ownerEmail || "perfil local"} · você</span>
+                    </div>
+                    <em className="settings-member-badge">owner</em>
+                  </div>
+                  {workspace.members.map((member) => (
+                    <div key={member.email} className="settings-member-row">
+                      <div>
+                        <strong>{member.email}</strong>
+                        <span>convidado · {member.role}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled={busy}
+                        title="Remover convite"
+                        onClick={() =>
+                          run("Convite removido.", () =>
+                            onRemoveMember(member.email),
+                          )
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  {workspace.members.length === 0 ? (
+                    <p className="muted" style={{ margin: 0 }}>
+                      Ninguém convidado ainda.
+                    </p>
+                  ) : null}
+                </div>
+
+                {seatsLeft > 0 ? (
+                  <div className="field">
+                    <label htmlFor="settings-invite">
+                      Adicionar membro ({seatsLeft} vaga
+                      {seatsLeft > 1 ? "s" : ""})
+                    </label>
+                    <div className="member-row">
+                      <input
+                        id="settings-invite"
+                        type="email"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="dev@exemplo.com"
+                        disabled={busy}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy || !inviteEmail.trim()}
+                        onClick={() =>
+                          run("Convite adicionado.", async () => {
+                            await onAddMember(inviteEmail.trim());
+                            setInviteEmail("");
+                          })
+                        }
+                      >
+                        <UserPlus size={14} />
+                        Convidar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="muted" style={{ margin: 0 }}>
+                    Limite de 2 convidados atingido.
+                  </p>
+                )}
+              </>
+            ) : null}
+
+            {section === "system" ? (
+              <>
+                <p className="muted" style={{ margin: 0 }}>
+                  Engine: {engineStatus}
+                </p>
+                {!project ? (
+                  <p className="muted" style={{ margin: 0 }}>
+                    Selecione um projeto para configurar Postgres e conexões.
+                  </p>
+                ) : (
+                  <>
+                    <p className="muted" style={{ margin: 0 }}>
+                      Projeto: {project.name}
+                    </p>
+                    <div className="field">
+                      <label htmlFor="settings-dsn">
+                        PostgreSQL DSN (somente leitura)
+                      </label>
+                      <input
+                        id="settings-dsn"
+                        value={dsn}
+                        onChange={(e) => setDsn(e.target.value)}
+                        placeholder="postgresql://readonly:****@localhost:5432/app"
+                        disabled={busy}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="settings-schema">Schema</label>
+                      <input
+                        id="settings-schema"
+                        value={schema}
+                        onChange={(e) => setSchema(e.target.value)}
+                        disabled={busy}
+                      />
+                    </div>
+                    <p className="muted" style={{ margin: 0 }}>
+                      Alpha: DSN fica no SQLite local. Não sincronize secrets.
+                    </p>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy}
+                        onClick={() =>
+                          run("Configurações do projeto salvas.", () =>
+                            onSaveProjectSettings({
+                              postgres_dsn: dsn,
+                              postgres_schema: schema || "public",
+                            }),
+                          )
+                        }
+                      >
+                        Salvar sistema
+                      </button>
+                    </div>
+                  </>
+                )}
+              </>
+            ) : null}
+          </div>
+        </section>
       </div>
     </div>
   );

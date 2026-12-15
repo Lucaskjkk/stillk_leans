@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Boxes,
-  ChevronUp,
   Database,
   FileText,
   GitBranch,
   Home,
   Network,
-  Pencil,
   Settings,
-  UserRound,
 } from "lucide-react";
 import type { Profile, ViewId, Workspace } from "../lib/types";
 
@@ -23,7 +20,6 @@ const insights: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
   { id: "docs", label: "Docs", icon: FileText },
   { id: "impact", label: "Impacto", icon: GitBranch },
   { id: "database", label: "Dados", icon: Database },
-  { id: "settings", label: "Config", icon: Settings },
 ];
 
 type Props = {
@@ -31,8 +27,6 @@ type Props = {
   onChange: (view: ViewId) => void;
   profile: Profile | null;
   workspace: Workspace;
-  onSaveProfile: (displayName: string, email?: string) => Promise<void>;
-  onSaveWorkspace: (name: string) => Promise<void>;
 };
 
 function initials(name: string): string {
@@ -77,45 +71,20 @@ function NavGroup({
   );
 }
 
-export function Sidebar({
-  view,
-  onChange,
-  profile,
-  workspace,
-  onSaveProfile,
-  onSaveWorkspace,
-}: Props) {
+export function Sidebar({ view, onChange, profile, workspace }: Props) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"menu" | "profile" | "workspace">("menu");
-  const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
-  const [email, setEmail] = useState(profile?.email ?? "");
-  const [workspaceName, setWorkspaceName] = useState(workspace.name);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setDisplayName(profile?.display_name ?? "");
-    setEmail(profile?.email ?? "");
-  }, [profile]);
-
-  useEffect(() => {
-    setWorkspaceName(workspace.name);
-  }, [workspace.name]);
+  const profileLabel = profile?.display_name?.trim() || "Sem nome";
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
-        setMode("menu");
-        setError(null);
       }
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
-
-  const profileLabel = profile?.display_name?.trim() || "Sem nome";
 
   return (
     <aside className="sidebar">
@@ -138,159 +107,30 @@ export function Sidebar({
       <div className="account-footer" ref={rootRef}>
         {open ? (
           <div className="account-popover">
-            {mode === "menu" ? (
-              <>
-                <div className="account-popover-head">
-                  <strong>{profileLabel}</strong>
-                  <span>{workspace.name}</span>
-                </div>
-                <button
-                  type="button"
-                  className="account-menu-item"
-                  onClick={() => setMode("profile")}
-                >
-                  <UserRound size={14} />
-                  Editar perfil
-                </button>
-                <button
-                  type="button"
-                  className="account-menu-item"
-                  onClick={() => setMode("workspace")}
-                >
-                  <Pencil size={14} />
-                  Editar workspace
-                </button>
-              </>
-            ) : null}
-
-            {mode === "profile" ? (
-              <div className="account-edit">
-                <strong>Editar perfil</strong>
-                <div className="field">
-                  <label htmlFor="profile-name">Nome</label>
-                  <input
-                    id="profile-name"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={saving}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="profile-email">E-mail</label>
-                  <input
-                    id="profile-email"
-                    type="email"
-                    value={email ?? ""}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={saving}
-                  />
-                </div>
-                {error ? <p className="toast-error">{error}</p> : null}
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={saving || !displayName.trim()}
-                    onClick={async () => {
-                      setSaving(true);
-                      setError(null);
-                      try {
-                        await onSaveProfile(
-                          displayName.trim(),
-                          email.trim() || undefined,
-                        );
-                        setMode("menu");
-                        setOpen(false);
-                      } catch (e) {
-                        setError(String(e));
-                      } finally {
-                        setSaving(false);
-                      }
-                    }}
-                  >
-                    Salvar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={saving}
-                    onClick={() => {
-                      setMode("menu");
-                      setError(null);
-                    }}
-                  >
-                    Voltar
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {mode === "workspace" ? (
-              <div className="account-edit">
-                <strong>Editar workspace</strong>
-                <div className="field">
-                  <label htmlFor="ws-edit-name">Nome</label>
-                  <input
-                    id="ws-edit-name"
-                    value={workspaceName}
-                    onChange={(e) => setWorkspaceName(e.target.value)}
-                    disabled={saving}
-                  />
-                </div>
-                {error ? <p className="toast-error">{error}</p> : null}
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={saving || !workspaceName.trim()}
-                    onClick={async () => {
-                      setSaving(true);
-                      setError(null);
-                      try {
-                        await onSaveWorkspace(workspaceName.trim());
-                        setMode("menu");
-                        setOpen(false);
-                      } catch (e) {
-                        setError(String(e));
-                      } finally {
-                        setSaving(false);
-                      }
-                    }}
-                  >
-                    Salvar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={saving}
-                    onClick={() => {
-                      setMode("menu");
-                      setError(null);
-                    }}
-                  >
-                    Voltar
-                  </button>
-                </div>
-              </div>
-            ) : null}
+            <button
+              type="button"
+              className="account-menu-item"
+              onClick={() => {
+                setOpen(false);
+                onChange("settings");
+              }}
+            >
+              <Settings size={14} />
+              Configurações
+            </button>
           </div>
         ) : null}
 
         <button
           type="button"
-          className={`account-trigger${open ? " open" : ""}`}
-          onClick={() => {
-            setOpen((v) => !v);
-            setMode("menu");
-            setError(null);
-          }}
+          className={`account-trigger${open || view === "settings" ? " open" : ""}`}
+          onClick={() => setOpen((v) => !v)}
         >
           <span className="account-avatar">{initials(profileLabel)}</span>
           <span className="account-meta">
             <strong title={profileLabel}>{profileLabel}</strong>
             <span title={workspace.name}>{workspace.name}</span>
           </span>
-          <ChevronUp size={14} className="account-caret" />
         </button>
       </div>
     </aside>

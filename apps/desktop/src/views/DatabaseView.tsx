@@ -11,8 +11,8 @@ export function DatabaseView({ analysis }: Props) {
   if (!analysis) {
     return (
       <p className="muted">
-        Rode uma análise com DSN PostgreSQL nas configurações para mapear
-        tabelas.
+        Rode uma análise com DSN PostgreSQL em Configurações → Sistema para
+        mapear tabelas.
       </p>
     );
   }
@@ -23,8 +23,8 @@ export function DatabaseView({ analysis }: Props) {
         <div className="panel-body">
           <h3 style={{ marginTop: 0 }}>Sem snapshot de banco</h3>
           <p className="muted">
-            Configure um DSN read-only em Configurações e rode a análise
-            novamente. Credenciais não são sincronizadas por padrão.
+            Configure um DSN read-only em Configurações → Sistema e rode a
+            análise novamente. Credenciais não são sincronizadas por padrão.
           </p>
           <p className="muted" style={{ marginTop: 12 }}>
             Tabelas inferidas de Django models:{" "}

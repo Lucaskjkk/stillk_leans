@@ -236,6 +236,70 @@ pub fn update_workspace_name(
     get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
+pub fn add_workspace_member(
+    db: &State<DbState>,
+    workspace_id: &str,
+    email: &str,
+) -> Result<Workspace, String> {
+    let trimmed = email.trim();
+    if trimmed.is_empty() {
+        return Err("e-mail inválido".into());
+    }
+    {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if count >= 2 {
+            return Err("workspace aceita no máximo 2 convidados".into());
+        }
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM workspace_members
+                 WHERE workspace_id = ?1 AND lower(email) = lower(?2)",
+                params![workspace_id, trimmed],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists > 0 {
+            return Err("este e-mail já foi convidado".into());
+        }
+        let member_id = uuid_v4();
+        conn.execute(
+            "INSERT INTO workspace_members (id, workspace_id, email, role)
+             VALUES (?1, ?2, ?3, 'member')",
+            params![member_id, workspace_id, trimmed],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
+}
+
+pub fn remove_workspace_member(
+    db: &State<DbState>,
+    workspace_id: &str,
+    email: &str,
+) -> Result<Workspace, String> {
+    {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let deleted = conn
+            .execute(
+                "DELETE FROM workspace_members
+                 WHERE workspace_id = ?1 AND lower(email) = lower(?2)",
+                params![workspace_id, email.trim()],
+            )
+            .map_err(|e| e.to_string())?;
+        if deleted == 0 {
+            return Err("convidado não encontrado".into());
+        }
+    }
+    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
+}
+
 pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let workspace = conn.query_row(

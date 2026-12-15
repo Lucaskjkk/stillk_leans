@@ -271,7 +271,7 @@ a {
 .account-trigger {
   width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr;
   align-items: center;
   gap: 0.65rem;
   padding: 0.65rem 0.7rem;
@@ -328,16 +328,6 @@ a {
   white-space: nowrap;
 }
 
-.account-caret {
-  color: var(--muted-foreground);
-  transition: transform 150ms ease;
-}
-
-.account-trigger.open .account-caret {
-  transform: rotate(180deg);
-  color: var(--accent);
-}
-
 .account-popover {
   position: absolute;
   left: 0;
@@ -351,25 +341,6 @@ a {
   z-index: 20;
 }
 
-.account-popover-head {
-  padding: 0.75rem 0.85rem;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
-.account-popover-head strong {
-  font-size: 0.86rem;
-  font-weight: 500;
-}
-
-.account-popover-head span {
-  color: var(--muted-foreground);
-  font-size: 0.72rem;
-  font-family: var(--font-mono);
-}
-
 .account-menu-item {
   width: 100%;
   display: flex;
@@ -377,7 +348,6 @@ a {
   gap: 0.6rem;
   padding: 0.7rem 0.85rem;
   border: 0;
-  border-top: 1px solid transparent;
   background: transparent;
   color: var(--foreground);
   text-align: left;
@@ -389,15 +359,129 @@ a {
   color: var(--accent-soft);
 }
 
-.account-edit {
-  padding: 0.85rem;
+.settings-page {
   display: grid;
-  gap: 0.7rem;
+  gap: 1rem;
 }
 
-.account-edit > strong {
+.settings-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-foreground);
+  text-align: left;
+  transition:
+    color 150ms ease,
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.settings-nav-item span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.settings-nav-item strong {
   font-size: 0.86rem;
   font-weight: 500;
+  color: inherit;
+}
+
+.settings-nav-item em {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: #71717a;
+}
+
+.settings-nav-item:hover {
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.settings-nav-item.active {
+  color: var(--foreground);
+  background: rgba(57, 230, 126, 0.1);
+  border-color: rgba(57, 230, 126, 0.28);
+}
+
+.settings-nav-item.active em {
+  color: var(--accent-soft);
+}
+
+.settings-panel {
+  min-width: 0;
+}
+
+.settings-panel-body {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.settings-member-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.settings-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.settings-member-row > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.settings-member-row strong {
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.settings-member-row span {
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+}
+
+.settings-member-badge {
+  flex-shrink: 0;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--accent-soft);
 }
 
 .main {
@@ -1140,5 +1224,8 @@ a {
   }
   .fc-label {
     display: none;
+  }
+  .settings-layout {
+    grid-template-columns: 1fr;
   }
 }

@@ -13,6 +13,7 @@ import { ImpactView } from "./views/ImpactView";
 import { DatabaseView } from "./views/DatabaseView";
 import { SettingsView } from "./views/SettingsView";
 import {
+  addWorkspaceMember,
   analyzeProject,
   createProject,
   createWorkspace,
@@ -22,6 +23,7 @@ import {
   getWorkspace,
   listImpactReports,
   listProjects,
+  removeWorkspaceMember,
   runImpact,
   updateProfile,
   updateProjectSettings,
@@ -65,7 +67,7 @@ const titles: Record<ViewId, { title: string; subtitle: string }> = {
   },
   settings: {
     title: "Configurações",
-    subtitle: "Conexões do projeto",
+    subtitle: "Perfil, workspace, membros e sistema",
   },
 };
 
@@ -266,6 +268,18 @@ function App() {
     setWorkspace(ws);
   };
 
+  const onAddMember = async (email: string) => {
+    if (!workspace) return;
+    const ws = await addWorkspaceMember(workspace.id, email);
+    setWorkspace(ws);
+  };
+
+  const onRemoveMember = async (email: string) => {
+    if (!workspace) return;
+    const ws = await removeWorkspaceMember(workspace.id, email);
+    setWorkspace(ws);
+  };
+
   if (bootstrapping) {
     return (
       <div className="app-root">
@@ -323,8 +337,6 @@ function App() {
           onChange={setView}
           profile={profile}
           workspace={workspace}
-          onSaveProfile={onSaveProfile}
-          onSaveWorkspace={onSaveWorkspace}
         />
         <div className="main">
           <header className="topbar">
@@ -385,7 +397,16 @@ function App() {
                   <DatabaseView analysis={analysis} />
                 ) : null}
                 {view === "settings" ? (
-                  <SettingsView project={project} onSave={onSaveSettings} />
+                  <SettingsView
+                    profile={profile}
+                    workspace={workspace}
+                    project={project}
+                    onSaveProfile={onSaveProfile}
+                    onSaveWorkspace={onSaveWorkspace}
+                    onAddMember={onAddMember}
+                    onRemoveMember={onRemoveMember}
+                    onSaveProjectSettings={onSaveSettings}
+                  />
                 ) : null}
               </motion.div>
             </AnimatePresence>

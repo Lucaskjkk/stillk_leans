@@ -73,6 +73,24 @@ fn create_workspace(
 }
 
 #[tauri::command]
+fn add_workspace_member(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+    email: String,
+) -> Result<Workspace, String> {
+    db::add_workspace_member(&db, &workspace_id, &email)
+}
+
+#[tauri::command]
+fn remove_workspace_member(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+    email: String,
+) -> Result<Workspace, String> {
+    db::remove_workspace_member(&db, &workspace_id, &email)
+}
+
+#[tauri::command]
 fn list_projects(db: tauri::State<DbState>) -> Result<Vec<Project>, String> {
     db::list_projects(&db)
 }
@@ -167,6 +185,8 @@ pub fn run() {
             get_workspace,
             update_workspace,
             create_workspace,
+            add_workspace_member,
+            remove_workspace_member,
             list_projects,
             create_project,
             delete_project,
