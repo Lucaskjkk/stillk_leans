@@ -645,6 +645,7 @@ a {
   padding: 2.35rem 1.9rem 2.1rem;
 }
 
+.onboarding-card .logo-row.welcome-brand,
 .welcome-brand {
   margin-bottom: 0;
   gap: 0.85rem;
