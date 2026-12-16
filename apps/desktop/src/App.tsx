@@ -40,11 +40,7 @@ import {
   updateWorkspace,
 } from "./lib/api";
 import { migrateLegacyOnboarding } from "./lib/auth";
-import {
-  isRemoteProject,
-  projectForRemote,
-  remoteTitle,
-} from "./lib/remoteProject";
+import { projectForRemote, remoteTitle } from "./lib/remoteProject";
 import type {
   AnalysisResult,
   AuthSession,
@@ -200,11 +196,6 @@ function App() {
     setProject(p);
     setError(null);
     setView("overview");
-    if (isRemoteProject(p)) {
-      setAnalysis(null);
-      setImpact(null);
-      return;
-    }
     try {
       const latest = await loadAnalysis(p);
       if (openWorkspaceIdsRef.current.length === 0) return;
@@ -273,12 +264,12 @@ function App() {
   };
 
   const onAnalyze = async () => {
-    if (!project || isRemoteProject(project)) return;
+    if (!project) return;
     await runProject(project);
   };
 
   const onImpact = async (target: string, changeKind: string) => {
-    if (!project || isRemoteProject(project)) return;
+    if (!project) return;
     setBusy(true);
     setError(null);
     try {

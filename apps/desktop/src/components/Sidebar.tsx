@@ -8,6 +8,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
+import { localProjects, projectForRemote } from "../lib/remoteProject";
 import type { Profile, Project, RemoteRepo, ViewId, Workspace } from "../lib/types";
 import { BrandLogo } from "./BrandLogo";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -81,6 +82,7 @@ export function Sidebar({
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(true);
+  const collections = localProjects(projects);
   const [remotesOpen, setRemotesOpen] = useState(true);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
     null,
@@ -214,7 +216,7 @@ export function Sidebar({
                     className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
                   />
                   <span>Collections</span>
-                  <span className="sidebar-count">{projects.length}</span>
+                  <span className="sidebar-count">{collections.length}</span>
                 </button>
                 <button
                   type="button"
@@ -230,10 +232,10 @@ export function Sidebar({
 
               {collectionsOpen ? (
                 <div className="sidebar-collection">
-                  {projects.length === 0 ? (
+                  {collections.length === 0 ? (
                     <p className="sidebar-empty">Nenhum repositório local</p>
                   ) : (
-                    projects.map((project) => {
+                    collections.map((project) => {
                       const active = selectedId === project.id;
                       return (
                         <div
@@ -306,7 +308,14 @@ export function Sidebar({
                     <p className="sidebar-empty">Nenhum remoto conectado</p>
                   ) : (
                     remoteRepos.map((repo) => (
-                      <div key={repo.id} className="sidebar-item">
+                      <div
+                        key={repo.id}
+                        className={`sidebar-item${
+                          projectForRemote(projects, repo)?.id === selectedId
+                            ? " active"
+                            : ""
+                        }`}
+                      >
                         <button
                           type="button"
                           className="sidebar-item-main"

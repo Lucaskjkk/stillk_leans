@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProjectTitleDialog } from "../components/ProjectTitleDialog";
 import { ProviderIcon } from "../components/ProviderIcons";
 import { parseRemoteRepo } from "../lib/api";
+import { localProjects } from "../lib/remoteProject";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
 
 type Props = {
@@ -49,7 +50,8 @@ export function HomeView({
   onRemoteFormHandled,
   busy,
 }: Props) {
-  const isEmpty = projects.length === 0 && remoteRepos.length === 0;
+  const locals = localProjects(projects);
+  const isEmpty = locals.length === 0 && remoteRepos.length === 0;
   const [connecting, setConnecting] = useState(forceRemoteForm);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -266,10 +268,13 @@ export function HomeView({
       >
         <div>
           <p className="page-kicker">workspace / {workspace.name}</p>
-          <h2>Selecione uma collection</h2>
+          <h2>
+            {locals.length === 0 ? "Selecione um remoto" : "Selecione uma collection"}
+          </h2>
           <p className="page-copy">
-            Escolha um repositório na sidebar para abrir Overview, grafo, docs e
-            impacto — como uma collection no Postman.
+            {locals.length === 0
+              ? "Abra o repositório remoto para ver o run e as métricas. Ele fica em Remotos, não em Collections."
+              : "Escolha um repositório na sidebar para abrir Overview, grafo, docs e impacto — como uma collection no Postman."}
           </p>
         </div>
         <div className="actions">
