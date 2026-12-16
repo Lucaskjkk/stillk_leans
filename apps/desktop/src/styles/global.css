@@ -66,6 +66,44 @@ a {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(57, 230, 126, 0.45);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.content,
+.sidebar-scroll,
+.panel-body,
+.interconnect-panel:not(.interconnect-wide) .panel-body {
+  scrollbar-gutter: stable;
+}
+
 .app-root {
   position: relative;
   height: 100%;
