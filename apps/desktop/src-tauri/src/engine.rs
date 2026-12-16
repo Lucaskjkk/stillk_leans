@@ -1,7 +1,11 @@
-//! Spawns the Python analysis engine and speaks JSON-RPC over stdio.
+//! Analysis entrypoints.
+//!
+//! Project analyze + impact run in-process (Rust). Optional Postgres schema
+//! enrichment still uses the Python sidecar when a DSN is provided.
 
+use crate::analyze;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,6 +15,77 @@ use std::time::Duration;
 pub struct EnginePingResult {
     pub message: String,
     pub engine_version: String,
+}
+
+pub fn ping(message: &str) -> Result<EnginePingResult, String> {
+    Ok(EnginePingResult {
+        message: message.to_string(),
+        engine_version: format!("rust-{}", env!("CARGO_PKG_VERSION")),
+    })
+}
+
+pub fn analyze_project(
+    root_path: &str,
+    postgres_dsn: Option<String>,
+    postgres_schema: Option<String>,
+) -> Result<Value, String> {
+    let mut result = analyze::analyze_project(root_path, &[])?;
+
+    if let Some(dsn) = postgres_dsn.filter(|s| !s.trim().is_empty()) {
+        // Optional DB enrichment remains on the Python sidecar for now.
+        if let Ok(enriched) = rpc_enrich_with_postgres(
+            root_path,
+            &dsn,
+            postgres_schema.as_deref().unwrap_or("public"),
+            &result,
+        ) {
+            result = enriched;
+        }
+    }
+
+    Ok(Value::Object(result))
+}
+
+pub fn impact_query(
+    root_path: &str,
+    target_qualified_name: &str,
+    change_kind: &str,
+    analysis: Option<Value>,
+) -> Result<Value, String> {
+    let analysis_map = match analysis {
+        Some(Value::Object(map)) => Some(map),
+        Some(_) => return Err("analysis must be an object".into()),
+        None => None,
+    };
+    let report = analyze::impact_query(
+        Some(root_path),
+        target_qualified_name,
+        change_kind,
+        analysis_map,
+    )?;
+    Ok(Value::Object(report))
+}
+
+fn rpc_enrich_with_postgres(
+    root_path: &str,
+    dsn: &str,
+    schema: &str,
+    analysis: &Map<String, Value>,
+) -> Result<Map<String, Value>, String> {
+    // Re-run analyze through Python only for DB linking when DSN is set.
+    let params = json!({
+        "root_path": root_path,
+        "postgres_dsn": dsn,
+        "postgres_schema": schema,
+    });
+    // Prefer merging into the already-computed Rust analysis when possible;
+    // for now ask Python for a full analyze+db pass.
+    let _ = analysis;
+    let result = rpc_call("analyze_project", params, Duration::from_secs(300))?;
+    result
+        .as_object()
+        .cloned()
+        .ok_or_else(|| "python enrich result was not an object".into())
 }
 
 fn repo_root() -> PathBuf {
@@ -38,8 +113,7 @@ fn engine_command() -> (String, Vec<String>) {
     )
 }
 
-/// Send a single JSON-RPC request to a freshly spawned engine process.
-pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
     let (program, args) = engine_command();
     let mut child = Command::new(&program)
         .args(&args)
@@ -79,7 +153,6 @@ pub fn rpc_call(method: &str, params: Value, timeout: Duration) -> Result<Value,
     let reader_handle = std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         let mut line = String::new();
-        // Analysis payloads are one NDJSON line; may be large.
         reader
             .read_line(&mut line)
             .map_err(|e| format!("read engine stdout failed: {e}"))?;
@@ -143,57 +216,14 @@ fn wait_with_timeout(
     }
 }
 
-pub fn ping(message: &str) -> Result<EnginePingResult, String> {
-    let result = rpc_call(
-        "ping",
-        json!({ "message": message }),
-        Duration::from_secs(30),
-    )?;
-    serde_json::from_value(result).map_err(|e| format!("ping result decode failed: {e}"))
-}
-
-pub fn analyze_project(
-    root_path: &str,
-    postgres_dsn: Option<String>,
-    postgres_schema: Option<String>,
-) -> Result<Value, String> {
-    let mut params = json!({ "root_path": root_path });
-    if let Some(dsn) = postgres_dsn {
-        params["postgres_dsn"] = Value::String(dsn);
-    }
-    if let Some(schema) = postgres_schema {
-        params["postgres_schema"] = Value::String(schema);
-    }
-    rpc_call("analyze_project", params, Duration::from_secs(300))
-}
-
-pub fn impact_query(
-    root_path: &str,
-    target_qualified_name: &str,
-    change_kind: &str,
-    analysis: Option<Value>,
-) -> Result<Value, String> {
-    let mut params = json!({
-        "root_path": root_path,
-        "target_qualified_name": target_qualified_name,
-        "change_kind": change_kind,
-    });
-    if let Some(analysis) = analysis {
-        params["analysis"] = analysis;
-    }
-    rpc_call("impact_query", params, Duration::from_secs(180))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn repo_root_points_at_workspace() {
-        let root = repo_root();
-        assert!(
-            root.join("engine").exists() || root.join("pnpm-workspace.yaml").exists(),
-            "expected monorepo markers under {root:?}"
-        );
+    fn ping_is_native() {
+        let result = ping("hi").unwrap();
+        assert!(result.engine_version.starts_with("rust-"));
+        assert_eq!(result.message, "hi");
     }
 }
