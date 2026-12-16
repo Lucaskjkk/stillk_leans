@@ -10,7 +10,13 @@ import {
 import type { RemoteRepo } from "../lib/types";
 import { detectRepoProvider, parseRemoteRepo } from "../lib/auth";
 import { BrandLogo } from "../components/BrandLogo";
+import { ProjectTitleDialog } from "../components/ProjectTitleDialog";
 import { ProviderIcon } from "../components/ProviderIcons";
+
+function remoteTitle(repo: RemoteRepo): string {
+  const custom = repo.title?.trim();
+  return custom || repo.name;
+}
 
 type Props = {
   busy?: boolean;
@@ -40,6 +46,7 @@ export function RepoConnectView({
     RemoteRepo["provider"] | null
   >(null);
   const [busyLocal, setBusyLocal] = useState(false);
+  const [titleDraft, setTitleDraft] = useState<RemoteRepo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,10 +60,10 @@ export function RepoConnectView({
     };
   }, [url]);
 
-  const parseAndMerge = async (
+  const parseCandidate = async (
     current: RemoteRepo[],
     rawUrl: string,
-  ): Promise<RemoteRepo[] | null> => {
+  ): Promise<RemoteRepo | null> => {
     const parsed = await parseRemoteRepo(rawUrl);
     if (!parsed) {
       setLocalError(
@@ -69,33 +76,38 @@ export function RepoConnectView({
       return null;
     }
     setLocalError(null);
-    return [...current, parsed];
+    return parsed;
   };
 
   const addRepo = async () => {
     if (!url.trim() || busyLocal) return;
     setBusyLocal(true);
     try {
-      const next = await parseAndMerge(repos, url);
-      if (!next) return;
-      setRepos(next);
-      setUrl("");
+      const parsed = await parseCandidate(repos, url);
+      if (!parsed) return;
+      setTitleDraft(parsed);
     } finally {
       setBusyLocal(false);
     }
   };
 
+  const confirmRemoteTitle = (title: string) => {
+    if (!titleDraft) return;
+    setRepos((prev) => [...prev, { ...titleDraft, title }]);
+    setTitleDraft(null);
+    setUrl("");
+  };
+
   const handleContinue = async () => {
-    if (busyLocal) return;
+    if (busyLocal || titleDraft) return;
     setBusyLocal(true);
     try {
       let next = repos;
       if (url.trim()) {
-        const merged = await parseAndMerge(repos, url);
-        if (!merged) return;
-        next = merged;
-        setRepos(next);
-        setUrl("");
+        const parsed = await parseCandidate(repos, url);
+        if (!parsed) return;
+        setTitleDraft(parsed);
+        return;
       }
       await onContinue(next);
     } finally {
@@ -207,9 +219,7 @@ export function RepoConnectView({
                       {providerBadge(repo.provider)}
                     </span>
                     <div>
-                      <strong>
-                        {repo.owner}/{repo.name}
-                      </strong>
+                      <strong>{remoteTitle(repo)}</strong>
                       <div
                         className="muted"
                         style={{
@@ -217,14 +227,14 @@ export function RepoConnectView({
                           fontSize: "0.72rem",
                         }}
                       >
-                        {repo.url}
+                        {repo.owner}/{repo.name}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="btn btn-icon"
-                    aria-label={`Remover ${repo.name}`}
+                    aria-label={`Remover ${remoteTitle(repo)}`}
                     onClick={() => removeRepo(repo.id)}
                     disabled={busy}
                   >
@@ -243,7 +253,7 @@ export function RepoConnectView({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || busyLocal}
+              disabled={busy || busyLocal || Boolean(titleDraft)}
               onClick={handleContinue}
             >
               Continuar
@@ -261,6 +271,17 @@ export function RepoConnectView({
           </div>
         </div>
       </motion.div>
+
+      <ProjectTitleDialog
+        open={titleDraft !== null}
+        suggestedTitle={titleDraft?.name ?? ""}
+        heading="Título do remoto"
+        description="O nome do repositório vem como sugestão. Edite se quiser outro título principal."
+        confirmLabel="Adicionar remoto"
+        busy={busyLocal}
+        onCancel={() => setTitleDraft(null)}
+        onConfirm={confirmRemoteTitle}
+      />
     </div>
   );
 }

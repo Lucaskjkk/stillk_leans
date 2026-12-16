@@ -25,6 +25,8 @@ pub struct RemoteRepo {
     pub url: String,
     pub owner: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 pub fn detect_repo_provider(url: &str) -> Option<RepoProvider> {
@@ -102,6 +104,7 @@ pub fn parse_remote_repo(url: &str) -> Option<RemoteRepo> {
         url: canonical,
         owner,
         name,
+        title: None,
     })
 }
 

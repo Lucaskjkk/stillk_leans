@@ -163,6 +163,8 @@ export type RemoteRepo = {
   url: string;
   owner: string;
   name: string;
+  /** Título principal exibido na UI (fallback: name). */
+  title?: string | null;
 };
 
 export type OnboardingStep =

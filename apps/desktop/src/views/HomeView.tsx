@@ -7,6 +7,8 @@ import {
   Link2,
   Trash2,
 } from "lucide-react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ProjectTitleDialog } from "../components/ProjectTitleDialog";
 import { ProviderIcon } from "../components/ProviderIcons";
 import { parseRemoteRepo } from "../lib/api";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
@@ -29,6 +31,11 @@ function providerLabel(provider: RemoteRepo["provider"]): string {
   return "GitLab";
 }
 
+function remoteTitle(repo: RemoteRepo): string {
+  const custom = repo.title?.trim();
+  return custom || repo.name;
+}
+
 export function HomeView({
   workspace,
   projects,
@@ -45,6 +52,8 @@ export function HomeView({
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [addingRemote, setAddingRemote] = useState(false);
+  const [pendingRemote, setPendingRemote] = useState<RemoteRepo | null>(null);
+  const [titleDraft, setTitleDraft] = useState<RemoteRepo | null>(null);
   const submitEpoch = useRef(0);
 
   useEffect(() => {
@@ -81,16 +90,64 @@ export function HomeView({
         setRemoteError("Esse repositório já foi adicionado.");
         return;
       }
-      await onAddRemote(parsed);
-      if (epoch !== submitEpoch.current) return;
-      setRemoteUrl("");
-      setConnecting(false);
+      setTitleDraft(parsed);
     } finally {
       if (epoch === submitEpoch.current) {
         setAddingRemote(false);
       }
     }
   };
+
+  const confirmRemoteTitle = async (title: string) => {
+    if (!onAddRemote || !titleDraft) return;
+    setAddingRemote(true);
+    try {
+      await onAddRemote({ ...titleDraft, title });
+      setTitleDraft(null);
+      setRemoteUrl("");
+      setConnecting(false);
+    } finally {
+      setAddingRemote(false);
+    }
+  };
+
+  const dialogs = (
+    <>
+      <ProjectTitleDialog
+        open={titleDraft !== null}
+        suggestedTitle={titleDraft?.name ?? ""}
+        heading="Título do remoto"
+        description="O nome do repositório vem como sugestão. Edite se quiser outro título principal."
+        confirmLabel="Adicionar remoto"
+        busy={addingRemote || busy}
+        onCancel={() => {
+          if (!addingRemote) setTitleDraft(null);
+        }}
+        onConfirm={(title) => {
+          void confirmRemoteTitle(title);
+        }}
+      />
+      <ConfirmDialog
+        open={pendingRemote !== null}
+        title="Remover remoto?"
+        description={
+          pendingRemote
+            ? `Tem certeza que deseja remover “${remoteTitle(pendingRemote)}”?`
+            : ""
+        }
+        confirmLabel="Remover"
+        busy={busy}
+        onCancel={() => {
+          if (!busy) setPendingRemote(null);
+        }}
+        onConfirm={() => {
+          if (!pendingRemote || !onRemoveRemote) return;
+          onRemoveRemote(pendingRemote);
+          setPendingRemote(null);
+        }}
+      />
+    </>
+  );
 
   const remoteForm = connecting ? (
     <div className="start-remote-form home-remote-form">
@@ -192,6 +249,7 @@ export function HomeView({
 
           {remoteForm}
         </motion.div>
+        {dialogs}
       </div>
     );
   }
@@ -266,9 +324,7 @@ export function HomeView({
                     {providerLabel(repo.provider)}
                   </span>
                   <div>
-                    <strong>
-                      {repo.owner}/{repo.name}
-                    </strong>
+                    <strong>{remoteTitle(repo)}</strong>
                     <div
                       className="muted"
                       style={{
@@ -276,7 +332,7 @@ export function HomeView({
                         fontSize: "0.72rem",
                       }}
                     >
-                      {repo.url}
+                      {repo.owner}/{repo.name}
                     </div>
                   </div>
                 </div>
@@ -294,8 +350,8 @@ export function HomeView({
                     <button
                       type="button"
                       className="btn btn-icon btn-danger"
-                      aria-label={`Remover ${repo.name}`}
-                      onClick={() => onRemoveRemote(repo)}
+                      aria-label={`Remover ${remoteTitle(repo)}`}
+                      onClick={() => setPendingRemote(repo)}
                       disabled={busy}
                     >
                       <Trash2 size={14} />
@@ -307,6 +363,8 @@ export function HomeView({
           </ul>
         </motion.div>
       ) : null}
+
+      {dialogs}
     </div>
   );
 }

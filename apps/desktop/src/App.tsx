@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
+import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
@@ -97,6 +98,10 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forceRemoteForm, setForceRemoteForm] = useState(false);
+  const [pendingLocal, setPendingLocal] = useState<{
+    path: string;
+    suggested: string;
+  } | null>(null);
 
   const refreshProjects = useCallback(async () => {
     const list = await listProjects();
@@ -186,7 +191,6 @@ function App() {
 
   const addProject = async () => {
     if (!workspace) return;
-    setBusy(true);
     setError(null);
     try {
       const selected = await open({
@@ -195,8 +199,25 @@ function App() {
         title: "Selecionar repositório / pasta",
       });
       if (!selected || Array.isArray(selected)) return;
-      const name = selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
-      const created = await createProject(name, selected, workspace.id);
+      const suggested =
+        selected.split(/[/\\]/).filter(Boolean).pop() || "Projeto";
+      setPendingLocal({ path: selected, suggested });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const confirmLocalProject = async (title: string) => {
+    if (!workspace || !pendingLocal) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createProject(
+        title,
+        pendingLocal.path,
+        workspace.id,
+      );
+      setPendingLocal(null);
       await refreshProjects();
       await runProject(created);
     } catch (e) {
@@ -527,6 +548,21 @@ function App() {
           </main>
         </div>
       </div>
+
+      <ProjectTitleDialog
+        open={pendingLocal !== null}
+        suggestedTitle={pendingLocal?.suggested ?? ""}
+        heading="Título do projeto"
+        description="O nome da pasta vem como sugestão. Edite se quiser outro título principal."
+        confirmLabel="Abrir projeto"
+        busy={busy}
+        onCancel={() => {
+          if (!busy) setPendingLocal(null);
+        }}
+        onConfirm={(title) => {
+          void confirmLocalProject(title);
+        }}
+      />
     </div>
   );
 }

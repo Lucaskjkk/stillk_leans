@@ -8,7 +8,12 @@ import {
 } from "lucide-react";
 import type { Profile, Project, RemoteRepo, ViewId, Workspace } from "../lib/types";
 import { BrandLogo } from "./BrandLogo";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ProviderIcon } from "./ProviderIcons";
+
+type PendingDelete =
+  | { kind: "project"; project: Project }
+  | { kind: "remote"; repo: RemoteRepo };
 
 type Props = {
   view: ViewId;
@@ -39,6 +44,11 @@ function shortPath(path: string): string {
   return `…/${parts.slice(-2).join("/")}`;
 }
 
+function remoteTitle(repo: RemoteRepo): string {
+  const custom = repo.title?.trim();
+  return custom || repo.name;
+}
+
 export function Sidebar({
   view,
   onChange,
@@ -57,8 +67,24 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(true);
   const [remotesOpen, setRemotesOpen] = useState(true);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+    null,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const profileLabel = profile?.display_name?.trim() || "Sem nome";
+
+  const confirmTitle =
+    pendingDelete?.kind === "project"
+      ? "Excluir collection?"
+      : pendingDelete?.kind === "remote"
+        ? "Remover remoto?"
+        : "";
+  const confirmDescription =
+    pendingDelete?.kind === "project"
+      ? `Tem certeza que deseja excluir “${pendingDelete.project.name}”? Essa ação não pode ser desfeita.`
+      : pendingDelete?.kind === "remote"
+        ? `Tem certeza que deseja remover “${remoteTitle(pendingDelete.repo)}”?`
+        : "";
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent) => {
@@ -145,7 +171,7 @@ export function Sidebar({
                         disabled={busy}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onDeleteProject(project);
+                          setPendingDelete({ kind: "project", project });
                         }}
                       >
                         <Trash2 size={13} />
@@ -198,19 +224,21 @@ export function Sidebar({
                         <ProviderIcon provider={repo.provider} size={14} />
                       </span>
                       <span className="sidebar-item-copy">
-                        <strong>
+                        <strong>{remoteTitle(repo)}</strong>
+                        <span>
                           {repo.owner}/{repo.name}
-                        </strong>
-                        <span>{repo.provider}</span>
+                        </span>
                       </span>
                     </div>
                     {onRemoveRemote ? (
                       <button
                         type="button"
                         className="sidebar-item-action"
-                        aria-label={`Remover ${repo.name}`}
+                        aria-label={`Remover ${remoteTitle(repo)}`}
                         disabled={busy}
-                        onClick={() => onRemoveRemote(repo)}
+                        onClick={() =>
+                          setPendingDelete({ kind: "remote", repo })
+                        }
                       >
                         <Trash2 size={13} />
                       </button>
@@ -222,6 +250,28 @@ export function Sidebar({
           ) : null}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={confirmTitle}
+        description={confirmDescription}
+        confirmLabel={
+          pendingDelete?.kind === "remote" ? "Remover" : "Excluir"
+        }
+        busy={busy}
+        onCancel={() => {
+          if (!busy) setPendingDelete(null);
+        }}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === "project") {
+            onDeleteProject(pendingDelete.project);
+          } else {
+            onRemoveRemote?.(pendingDelete.repo);
+          }
+          setPendingDelete(null);
+        }}
+      />
 
       <div className="account-footer" ref={rootRef}>
         {open ? (

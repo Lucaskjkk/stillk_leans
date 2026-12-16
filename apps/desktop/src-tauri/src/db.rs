@@ -67,6 +67,8 @@ pub struct PendingRepo {
     pub url: String,
     pub owner: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -182,6 +184,7 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
           url TEXT NOT NULL,
           owner TEXT NOT NULL,
           name TEXT NOT NULL,
+          title TEXT,
           sort_order INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_entities_run_kind ON entities(run_id, kind);
@@ -192,6 +195,7 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     .map_err(|e| format!("migrate sqlite: {e}"))?;
     // Lightweight migration for older alpha DBs
     let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_id TEXT", []);
+    let _ = conn.execute("ALTER TABLE pending_repos ADD COLUMN title TEXT", []);
     Ok(conn)
 }
 
@@ -766,7 +770,7 @@ pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, Strin
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, provider, url, owner, name FROM pending_repos
+            "SELECT id, provider, url, owner, name, title FROM pending_repos
              ORDER BY sort_order ASC, name ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -778,6 +782,7 @@ pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, Strin
                 url: row.get(2)?,
                 owner: row.get(3)?,
                 name: row.get(4)?,
+                title: row.get(5)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -792,14 +797,15 @@ pub fn save_pending_repos(db: &State<DbState>, repos: &[PendingRepo]) -> Result<
         .map_err(|e| e.to_string())?;
     for (index, repo) in repos.iter().enumerate() {
         tx.execute(
-            "INSERT INTO pending_repos (id, provider, url, owner, name, sort_order)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO pending_repos (id, provider, url, owner, name, title, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 repo.id,
                 repo.provider,
                 repo.url,
                 repo.owner,
                 repo.name,
+                repo.title,
                 index as i64
             ],
         )
