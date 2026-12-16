@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   FolderGit2,
   Plus,
@@ -9,6 +10,7 @@ import {
 import type { Profile, Project, RemoteRepo, ViewId, Workspace } from "../lib/types";
 import { BrandLogo } from "./BrandLogo";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ProjectTitleDialog } from "./ProjectTitleDialog";
 import { ProviderIcon } from "./ProviderIcons";
 
 type PendingDelete =
@@ -20,11 +22,14 @@ type Props = {
   onChange: (view: ViewId) => void;
   profile: Profile | null;
   workspace: Workspace;
+  workspaces: Workspace[];
   projects: Project[];
   selectedId: string | null;
   onSelectProject: (project: Project) => void;
   onAddProject: () => void;
   onDeleteProject: (project: Project) => void;
+  onSwitchWorkspace: (workspace: Workspace) => void | Promise<void>;
+  onCreateWorkspace: (name: string) => void | Promise<void>;
   remoteRepos?: RemoteRepo[];
   onAddRemote?: () => void;
   onRemoveRemote?: (repo: RemoteRepo) => void;
@@ -54,23 +59,29 @@ export function Sidebar({
   onChange,
   profile,
   workspace,
+  workspaces,
   projects,
   selectedId,
   onSelectProject,
   onAddProject,
   onDeleteProject,
+  onSwitchWorkspace,
+  onCreateWorkspace,
   remoteRepos = [],
   onAddRemote,
   onRemoveRemote,
   busy,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(true);
   const [remotesOpen, setRemotesOpen] = useState(true);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
     null,
   );
-  const rootRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const profileLabel = profile?.display_name?.trim() || "Sem nome";
 
   const confirmTitle =
@@ -88,8 +99,12 @@ export function Sidebar({
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+      const target = event.target as Node;
+      if (!accountRef.current?.contains(target)) {
+        setAccountOpen(false);
+      }
+      if (!workspaceRef.current?.contains(target)) {
+        setWorkspaceOpen(false);
       }
     };
     document.addEventListener("mousedown", onDocClick);
@@ -98,20 +113,81 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <button
-        type="button"
-        className="sidebar-workspace"
-        onClick={() => onChange("home")}
-        title="Voltar ao workspace"
-      >
-        <div className="brand-mark brand-mark-logo">
-          <BrandLogo variant="mark" size={28} />
-        </div>
-        <div className="sidebar-workspace-meta">
-          <strong title={workspace.name}>{workspace.name}</strong>
-          <span>Workspace</span>
-        </div>
-      </button>
+      <div className="sidebar-workspace-wrap" ref={workspaceRef}>
+        <button
+          type="button"
+          className={`sidebar-workspace${workspaceOpen ? " open" : ""}`}
+          onClick={() => {
+            setAccountOpen(false);
+            setWorkspaceOpen((v) => !v);
+          }}
+          title="Trocar ou adicionar workspace"
+          aria-haspopup="menu"
+          aria-expanded={workspaceOpen}
+        >
+          <div className="brand-mark brand-mark-logo">
+            <BrandLogo variant="mark" size={28} />
+          </div>
+          <div className="sidebar-workspace-meta">
+            <strong title={workspace.name}>{workspace.name}</strong>
+            <span>Workspace</span>
+          </div>
+          <ChevronDown
+            size={14}
+            className={`sidebar-workspace-chevron${workspaceOpen ? " open" : ""}`}
+          />
+        </button>
+
+        {workspaceOpen ? (
+          <div className="workspace-popover" role="menu">
+            <p className="workspace-popover-label">Workspaces</p>
+            <div className="workspace-popover-list">
+              {workspaces.map((item) => {
+                const active = item.id === workspace.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    className={`workspace-popover-item${active ? " active" : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setWorkspaceOpen(false);
+                      if (!active) void onSwitchWorkspace(item);
+                      else onChange("home");
+                    }}
+                  >
+                    <span className="workspace-popover-copy">
+                      <strong title={item.name}>{item.name}</strong>
+                      <span>
+                        {item.members.length === 0
+                          ? "só você"
+                          : `${item.members.length}/2 membros`}
+                      </span>
+                    </span>
+                    {active ? <Check size={14} /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="workspace-popover-add"
+              disabled={busy}
+              onClick={() => {
+                setWorkspaceOpen(false);
+                setCreatingWorkspace(true);
+              }}
+            >
+              <Plus size={14} />
+              {workspaces.length <= 1
+                ? "Adicionar workspace"
+                : "Novo workspace"}
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <div className="sidebar-scroll">
         <div className="sidebar-section">
@@ -273,14 +349,32 @@ export function Sidebar({
         }}
       />
 
-      <div className="account-footer" ref={rootRef}>
-        {open ? (
+      <ProjectTitleDialog
+        open={creatingWorkspace}
+        suggestedTitle=""
+        heading="Novo workspace"
+        description="Crie outro workspace local para organizar collections e remotos."
+        fieldLabel="Nome"
+        placeholder="ex.: axis, client-a"
+        confirmLabel="Criar"
+        busy={busy}
+        onCancel={() => {
+          if (!busy) setCreatingWorkspace(false);
+        }}
+        onConfirm={(name) => {
+          setCreatingWorkspace(false);
+          void onCreateWorkspace(name);
+        }}
+      />
+
+      <div className="account-footer" ref={accountRef}>
+        {accountOpen ? (
           <div className="account-popover">
             <button
               type="button"
               className="account-menu-item"
               onClick={() => {
-                setOpen(false);
+                setAccountOpen(false);
                 onChange("settings");
               }}
             >
@@ -292,8 +386,11 @@ export function Sidebar({
 
         <button
           type="button"
-          className={`account-trigger${open || view === "settings" ? " open" : ""}`}
-          onClick={() => setOpen((v) => !v)}
+          className={`account-trigger${accountOpen || view === "settings" ? " open" : ""}`}
+          onClick={() => {
+            setWorkspaceOpen(false);
+            setAccountOpen((v) => !v);
+          }}
         >
           <span className="account-avatar">{initials(profileLabel)}</span>
           <span className="account-meta">

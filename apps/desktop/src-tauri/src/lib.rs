@@ -43,6 +43,19 @@ fn get_workspace(db: tauri::State<DbState>) -> Result<Option<Workspace>, String>
 }
 
 #[tauri::command]
+fn list_workspaces(db: tauri::State<DbState>) -> Result<Vec<Workspace>, String> {
+    db::list_workspaces(&db)
+}
+
+#[tauri::command]
+fn set_active_workspace(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+) -> Result<Workspace, String> {
+    db::set_active_workspace(&db, &workspace_id)
+}
+
+#[tauri::command]
 fn update_workspace(
     db: tauri::State<DbState>,
     workspace_id: String,
@@ -298,6 +311,8 @@ pub fn run() {
             get_profile,
             update_profile,
             get_workspace,
+            list_workspaces,
+            set_active_workspace,
             update_workspace,
             create_workspace,
             add_workspace_member,

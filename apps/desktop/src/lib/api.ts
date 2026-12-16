@@ -15,6 +15,7 @@ export type BootstrapState = {
   pendingRepos: RemoteRepo[];
   profile: Profile | null;
   workspace: Workspace | null;
+  workspaces: Workspace[];
   projects: Project[];
   onboarding: string;
 };
@@ -39,6 +40,16 @@ export async function updateProfile(
 
 export async function getWorkspace(): Promise<Workspace | null> {
   return invoke("get_workspace");
+}
+
+export async function listWorkspaces(): Promise<Workspace[]> {
+  return invoke("list_workspaces");
+}
+
+export async function setActiveWorkspace(
+  workspaceId: string,
+): Promise<Workspace> {
+  return invoke("set_active_workspace", { workspaceId });
 }
 
 export async function updateWorkspace(

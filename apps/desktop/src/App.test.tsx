@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/core", () => ({
         pendingRepos: authStore.repos,
         profile: null,
         workspace: null,
+        workspaces: [],
         projects: [],
         onboarding: authStore.session
           ? authStore.repos.length > 0
@@ -35,6 +36,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       };
     }
     if (cmd === "get_workspace") return null;
+    if (cmd === "list_workspaces") return [];
     if (cmd === "get_profile") return null;
     if (cmd === "get_auth_session") return authStore.session;
     if (cmd === "save_auth_session") {
@@ -133,10 +135,16 @@ describe("App", () => {
     fireEvent.change(input, {
       target: { value: "https://github.com/stillk/lens" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Adicionar/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Adicionar$/i }));
+
+    expect(await screen.findByText(/Título do remoto/i)).toBeTruthy();
+    expect(await screen.findByDisplayValue("lens")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Adicionar remoto/i }),
+    );
 
     await waitFor(() => {
-      expect(screen.getByText("stillk/lens")).toBeTruthy();
+      expect(screen.getByText(/stillk\/lens/)).toBeTruthy();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));

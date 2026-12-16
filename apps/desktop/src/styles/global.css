@@ -218,6 +218,12 @@ a {
   backdrop-filter: blur(18px);
 }
 
+.sidebar-workspace-wrap {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
 .sidebar-workspace {
   display: flex;
   align-items: center;
@@ -231,11 +237,11 @@ a {
   background: transparent;
   color: inherit;
   text-align: left;
-  flex-shrink: 0;
   cursor: pointer;
 }
 
-.sidebar-workspace:hover {
+.sidebar-workspace:hover,
+.sidebar-workspace.open {
   background: rgba(255, 255, 255, 0.03);
 }
 
@@ -244,6 +250,7 @@ a {
   flex-direction: column;
   line-height: 1.2;
   min-width: 0;
+  flex: 1;
 }
 
 .sidebar-workspace-meta strong {
@@ -258,6 +265,118 @@ a {
 .sidebar-workspace-meta span {
   color: var(--muted-foreground);
   font-size: 0.7rem;
+}
+
+.sidebar-workspace-chevron {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: transform 0.16s ease;
+}
+
+.sidebar-workspace-chevron.open {
+  transform: rotate(180deg);
+}
+
+.workspace-popover {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 94%, #000 6%);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.workspace-popover-label {
+  margin: 0;
+  padding: 0.15rem 0.35rem 0.1rem;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.workspace-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.workspace-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.55rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-popover-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.workspace-popover-item.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.workspace-popover-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.2;
+}
+
+.workspace-popover-copy strong {
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-popover-copy span {
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+
+.workspace-popover-item.active .workspace-popover-copy span {
+  color: color-mix(in srgb, var(--accent) 70%, var(--muted-foreground));
+}
+
+.workspace-popover-add {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.55rem 0.55rem;
+  border: 1px dashed color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.workspace-popover-add:hover {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .sidebar-scroll {
