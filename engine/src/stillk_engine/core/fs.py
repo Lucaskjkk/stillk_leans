@@ -10,6 +10,7 @@ from stillk_engine.core.deny import is_denied_dir, is_denied_file
 LANGUAGE_BY_SUFFIX = {
     ".py": "python",
     ".pyi": "python",
+    ".go": "go",
     ".js": "javascript",
     ".jsx": "javascript",
     ".ts": "typescript",
@@ -27,17 +28,43 @@ def ensure_within_root(root: Path, candidate: Path) -> Path:
     return resolved
 
 
+def is_safe_project_file(root: Path, path: Path) -> bool:
+    """True when path resolves inside root and avoids deny-listed dirs/files.
+
+    Lexical walks can see a symlink whose name looks allowed while the target
+    points at `.env`, `secrets/`, or a path outside the project root.
+    """
+    try:
+        resolved = ensure_within_root(root, path)
+    except (ValueError, OSError):
+        return False
+    try:
+        rel_parts = resolved.relative_to(root.resolve()).parts
+    except ValueError:
+        return False
+    if any(is_denied_dir(part) for part in rel_parts[:-1]):
+        return False
+    return not (is_denied_file(resolved) or is_denied_file(path))
+
+
 def iter_source_files(root: Path, *, max_files: int = 5000) -> Iterator[Path]:
     root = root.resolve()
     count = 0
     for path in root.rglob("*"):
         if not path.is_file():
             continue
+        # Analyze the real tree only — symlinks create duplicate identities
+        # (lexical vs resolved) and can point at denied targets.
+        if path.is_symlink():
+            continue
         if any(is_denied_dir(part) for part in path.relative_to(root).parts[:-1]):
             continue
         if is_denied_file(path):
             continue
         if path.suffix.lower() not in LANGUAGE_BY_SUFFIX:
+            continue
+        # Resolved targets must also stay inside root / deny policy.
+        if not is_safe_project_file(root, path):
             continue
         yield path
         count += 1

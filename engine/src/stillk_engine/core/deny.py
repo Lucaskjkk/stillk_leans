@@ -20,6 +20,7 @@ DENY_DIR_NAMES = {
     "build",
     ".next",
     "target",
+    "vendor",
     ".idea",
     ".vscode",
     "secrets",
