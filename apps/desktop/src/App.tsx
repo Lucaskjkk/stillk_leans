@@ -5,6 +5,7 @@ import { Ambient } from "./components/Ambient";
 import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
+import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
 import { WelcomeView } from "./views/WelcomeView";
 import { LoginView } from "./views/LoginView";
@@ -323,6 +324,7 @@ function App() {
       setAnalysis(null);
       setImpact(null);
       setImpactHistory([]);
+      setForceRemoteForm(false);
       setView("home");
       await refreshProjects();
     } catch (e) {
@@ -346,6 +348,7 @@ function App() {
       setAnalysis(null);
       setImpact(null);
       setImpactHistory([]);
+      setForceRemoteForm(false);
       setView("home");
       await refreshProjects();
     } catch (e) {
@@ -371,12 +374,14 @@ function App() {
     if (!workspace) return;
     const ws = await addWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
+    setWorkspaces(await listWorkspaces());
   };
 
   const onRemoveMember = async (email: string) => {
     if (!workspace) return;
     const ws = await removeWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
+    setWorkspaces(await listWorkspaces());
   };
 
   if (bootstrapping) {
@@ -491,6 +496,13 @@ function App() {
     <div className="app-root">
       <Ambient />
       <div className="shell">
+        <WorkspaceTabs
+          workspace={workspace}
+          workspaces={workspaces}
+          onSwitch={switchWorkspace}
+          onCreate={addWorkspaceFromSidebar}
+          busy={busy}
+        />
         <Sidebar
           view={view}
           onChange={(next) => {
@@ -502,14 +514,11 @@ function App() {
           }}
           profile={profile}
           workspace={workspace}
-          workspaces={workspaces}
           projects={projects}
           selectedId={project?.id ?? null}
           onSelectProject={selectProject}
           onAddProject={addProject}
           onDeleteProject={removeProject}
-          onSwitchWorkspace={switchWorkspace}
-          onCreateWorkspace={addWorkspaceFromSidebar}
           remoteRepos={remoteRepos}
           onAddRemote={() => {
             setView("home");
@@ -532,14 +541,13 @@ function App() {
                 <h1>{titles[view].title}</h1>
                 <p>{titles[view].subtitle}</p>
               </div>
-              <span className="badge accent">{workspace.name}</span>
             </header>
           )}
           <main className="content">
             <AnimatePresence mode="wait">
               <motion.div
                 className="view-frame"
-                key={view}
+                key={`${workspace.id}:${view}`}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
