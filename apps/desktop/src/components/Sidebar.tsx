@@ -34,6 +34,7 @@ type Props = {
   onCreateWorkspace: (name: string) => void | Promise<void>;
   remoteRepos?: RemoteRepo[];
   onAddRemote?: () => void;
+  onOpenRemote?: (repo: RemoteRepo) => void;
   onRemoveRemote?: (repo: RemoteRepo) => void;
   busy?: boolean;
 };
@@ -72,6 +73,7 @@ export function Sidebar({
   onCreateWorkspace,
   remoteRepos = [],
   onAddRemote,
+  onOpenRemote,
   onRemoveRemote,
   busy,
 }: Props) {
@@ -305,7 +307,12 @@ export function Sidebar({
                   ) : (
                     remoteRepos.map((repo) => (
                       <div key={repo.id} className="sidebar-item">
-                        <div className="sidebar-item-main static">
+                        <button
+                          type="button"
+                          className="sidebar-item-main"
+                          onClick={() => onOpenRemote?.(repo)}
+                          disabled={!onOpenRemote || busy}
+                        >
                           <span className="sidebar-item-icon remote">
                             <ProviderIcon provider={repo.provider} size={14} />
                           </span>
@@ -315,7 +322,7 @@ export function Sidebar({
                               {repo.owner}/{repo.name}
                             </span>
                           </span>
-                        </div>
+                        </button>
                         {onRemoveRemote ? (
                           <button
                             type="button"
