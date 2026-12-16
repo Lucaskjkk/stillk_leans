@@ -18,10 +18,15 @@ export function WorkspacePicker({
   busy,
 }: Props) {
   const [creating, setCreating] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const blocked = busy || locking;
 
   return (
     <>
-      <div className="workspace-picker">
+      <div
+        className={`workspace-picker${blocked ? " locked" : ""}`}
+        aria-busy={blocked || undefined}
+      >
         <p className="workspace-picker-kicker">Workspaces</p>
         <h2>Escolha um workspace</h2>
         <p className="workspace-picker-copy">
@@ -35,8 +40,12 @@ export function WorkspacePicker({
               type="button"
               role="listitem"
               className="workspace-picker-item"
-              disabled={busy}
-              onClick={() => void onSelect(item)}
+              disabled={blocked}
+              onClick={() => {
+                if (blocked) return;
+                setLocking(true);
+                void onSelect(item);
+              }}
             >
               <span className="workspace-picker-item-copy">
                 <strong title={item.name}>{item.name}</strong>
@@ -53,8 +62,10 @@ export function WorkspacePicker({
         <button
           type="button"
           className="workspace-picker-add"
-          disabled={busy}
-          onClick={() => setCreating(true)}
+          disabled={blocked}
+          onClick={() => {
+            if (!blocked) setCreating(true);
+          }}
         >
           <Plus size={14} />
           {workspaces.length === 0 ? "Criar workspace" : "Novo workspace"}
@@ -76,6 +87,7 @@ export function WorkspacePicker({
           }}
           onConfirm={(name) => {
             setCreating(false);
+            setLocking(true);
             void onCreate(name);
           }}
         />,

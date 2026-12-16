@@ -496,6 +496,10 @@ a {
   margin: 2rem auto 0;
 }
 
+.workspace-picker.locked {
+  pointer-events: none;
+}
+
 .workspace-picker-kicker {
   margin: 0 0 0.4rem;
   color: var(--muted-foreground);
