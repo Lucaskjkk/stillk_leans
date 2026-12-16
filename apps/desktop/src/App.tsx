@@ -93,6 +93,7 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [openWorkspaceIds, setOpenWorkspaceIds] = useState<string[]>([]);
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -122,6 +123,7 @@ function App() {
         setRemoteRepos(boot.pendingRepos);
         setWorkspace(boot.workspace);
         setWorkspaces(boot.workspaces ?? []);
+        setOpenWorkspaceIds(boot.workspace ? [boot.workspace.id] : []);
         setProfile(boot.profile);
         setProjects(boot.projects);
         setOnboarding((boot.onboarding as OnboardingStep) || "welcome");
@@ -301,6 +303,7 @@ function App() {
       const me = await getProfile();
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
+      setOpenWorkspaceIds([ws.id]);
       setProfile(me);
       setOnboarding("ready");
       setView("home");
@@ -312,8 +315,16 @@ function App() {
     }
   };
 
+  const openWorkspaceTab = (id: string) => {
+    setOpenWorkspaceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
   const switchWorkspace = async (next: Workspace) => {
-    if (workspace?.id === next.id) return;
+    openWorkspaceTab(next.id);
+    if (workspace?.id === next.id) {
+      setView("home");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -334,6 +345,18 @@ function App() {
     }
   };
 
+  const closeWorkspaceTab = (target: Workspace) => {
+    const index = openWorkspaceIds.indexOf(target.id);
+    if (index < 0) return;
+    const nextIds = openWorkspaceIds.filter((id) => id !== target.id);
+    setOpenWorkspaceIds(nextIds);
+    if (workspace?.id === target.id && nextIds.length > 0) {
+      const fallbackId = nextIds[Math.max(0, index - 1)] ?? nextIds[0];
+      const fallback = workspaces.find((item) => item.id === fallbackId);
+      if (fallback) void switchWorkspace(fallback);
+    }
+  };
+
   const addWorkspaceFromSidebar = async (name: string) => {
     setBusy(true);
     setError(null);
@@ -344,6 +367,9 @@ function App() {
       });
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
+      setOpenWorkspaceIds((prev) =>
+        prev.includes(ws.id) ? prev : [...prev, ws.id],
+      );
       setProject(null);
       setAnalysis(null);
       setImpact(null);
@@ -492,17 +518,14 @@ function App() {
     await savePendingRepos(next);
   };
 
+  const openWorkspaces = openWorkspaceIds
+    .map((id) => workspaces.find((item) => item.id === id))
+    .filter((item): item is Workspace => Boolean(item));
+
   return (
     <div className="app-root">
       <Ambient />
       <div className="shell">
-        <WorkspaceTabs
-          workspace={workspace}
-          workspaces={workspaces}
-          onSwitch={switchWorkspace}
-          onCreate={addWorkspaceFromSidebar}
-          busy={busy}
-        />
         <Sidebar
           view={view}
           onChange={(next) => {
@@ -514,11 +537,14 @@ function App() {
           }}
           profile={profile}
           workspace={workspace}
+          workspaces={workspaces}
           projects={projects}
           selectedId={project?.id ?? null}
           onSelectProject={selectProject}
           onAddProject={addProject}
           onDeleteProject={removeProject}
+          onSwitchWorkspace={switchWorkspace}
+          onCreateWorkspace={addWorkspaceFromSidebar}
           remoteRepos={remoteRepos}
           onAddRemote={() => {
             setView("home");
@@ -528,6 +554,13 @@ function App() {
           busy={busy}
         />
         <div className="main">
+          <WorkspaceTabs
+            activeId={workspace.id}
+            openWorkspaces={openWorkspaces}
+            onSelect={switchWorkspace}
+            onClose={closeWorkspaceTab}
+            busy={busy}
+          />
           {showWorkbench && project ? (
             <WorkbenchTabs
               view={view}
