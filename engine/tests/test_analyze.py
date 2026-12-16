@@ -28,9 +28,14 @@ def test_analyze_extracts_go_types_and_functions() -> None:
 
     names = {e["name"] for e in result["entities"]}
     assert "User" in names
+    assert "ID" in names
+    assert "Amount" in names
+    assert "Stack" in names
     assert "NewUser" in names
     assert "Greet" in names
+    assert "Push" in names
     assert "ApplyDiscount" in names
+    assert "MapValues" in names
     assert "main" in names
 
     kinds = {e["kind"] for e in result["entities"]}
@@ -39,13 +44,31 @@ def test_analyze_extracts_go_types_and_functions() -> None:
     assert "method" in kinds
     assert "external_module" in kinds
 
-    external = {
-        e["qualified_name"]
+    modules = {
+        e["qualified_name"]: e
         for e in result["entities"]
-        if e["kind"] == "external_module"
+        if e["kind"] == "module" and not e["payload"].get("manifest")
     }
+    assert "example.com/shop/handlers" in modules
+    assert modules["example.com/shop/handlers"]["name"] == "handlers"
+
+    # Internal Go import resolves exactly (not by fuzzy suffix).
+    internal_imports = [
+        e
+        for e in result["edges"]
+        if e["edge_type"] == "imports" and e["payload"].get("name") == "example.com/shop/handlers"
+    ]
+    assert internal_imports
+    assert internal_imports[0]["payload"].get("external") is False
+    assert internal_imports[0]["to_id"] == modules["example.com/shop/handlers"]["id"]
+
+    external = {e["qualified_name"] for e in result["entities"] if e["kind"] == "external_module"}
     assert "github.com/gin-gonic/gin" in external
-    assert "strings" in external or any(name.endswith("strings") for name in external)
+    assert "strings" in external
+    assert "fmt" in external
+
+    map_values = next(e for e in result["entities"] if e["name"] == "MapValues")
+    assert map_values["line_end"] > map_values["line_start"]
 
     assert result["stats"]["entity_count"] > 0
     assert result["documents"]

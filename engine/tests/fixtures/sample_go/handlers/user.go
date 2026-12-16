@@ -1,9 +1,20 @@
 package handlers
 
-import "strings"
+import (
+	. "fmt"
+	"strings"
+)
 
-type User struct {
-	Name string
+type (
+	User struct {
+		Name string
+	}
+	ID     = string
+	Amount int
+)
+
+type Stack[T any] struct {
+	items []T
 }
 
 func NewUser(name string) *User {
@@ -11,7 +22,12 @@ func NewUser(name string) *User {
 }
 
 func (u *User) Greet() string {
+	_ = Sprint(u.Name)
 	return "hello " + strings.TrimSpace(u.Name)
+}
+
+func (s *Stack[T]) Push(item T) {
+	s.items = append(s.items, item)
 }
 
 func ApplyDiscount(price int) int {
@@ -19,4 +35,8 @@ func ApplyDiscount(price int) int {
 		return price - 100
 	}
 	return price
+}
+
+func MapValues(fn func(map[string]interface{}) int) int {
+	return fn(map[string]interface{}{"n": 1})
 }
