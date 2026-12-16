@@ -8,6 +8,7 @@ import {
   Play,
   Trash2,
 } from "lucide-react";
+import { BrandLogo } from "../components/BrandLogo";
 import { ProviderIcon } from "../components/ProviderIcons";
 import { parseRemoteRepo } from "../lib/api";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
@@ -104,6 +105,9 @@ export function HomeView({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28 }}
         >
+          <div className="start-brand">
+            <BrandLogo size={56} className="brand-logo start-brand-logo" />
+          </div>
           <p className="start-kicker">{workspace.name}</p>
           <h2 className="start-title">Começar</h2>
           <p className="start-copy">

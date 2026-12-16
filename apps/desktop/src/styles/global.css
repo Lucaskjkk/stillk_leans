@@ -1475,6 +1475,17 @@ a {
   width: min(460px, 100%);
 }
 
+.start-brand {
+  margin: 0 0 0.85rem;
+}
+
+.start-brand-logo {
+  display: block;
+  width: 3.5rem;
+  height: auto;
+  border-radius: 12px;
+}
+
 .start-kicker {
   margin: 0 0 0.45rem;
   color: var(--muted-foreground);
