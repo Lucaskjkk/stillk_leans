@@ -35,6 +35,19 @@ mod tests {
             .collect();
         assert!(names.contains(&"Product"));
         assert!(names.contains(&"apply_discount"));
+        assert!(names.contains(&"price_report"));
+        let price_report = entities
+            .iter()
+            .find(|e| e.get("name").and_then(|v| v.as_str()) == Some("price_report"))
+            .expect("price_report");
+        assert_eq!(
+            price_report
+                .get("payload")
+                .and_then(|p| p.get("docstring"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.starts_with("Build a simple price report")),
+            Some(true)
+        );
         assert_eq!(
             result
                 .get("stats")
@@ -49,14 +62,31 @@ mod tests {
         let root = fixtures_root().join("sample_go");
         let result = analyze_project(&root.to_string_lossy(), &[]).expect("analyze");
         let entities = result.get("entities").and_then(|v| v.as_array()).unwrap();
-        let names: Vec<_> = entities
+        let names: std::collections::HashSet<_> = entities
             .iter()
             .filter_map(|e| e.get("name").and_then(|v| v.as_str()))
             .collect();
-        assert!(names.contains(&"User"));
-        assert!(names.contains(&"NewUser"));
-        assert!(names.contains(&"ApplyDiscount"));
-        assert!(names.contains(&"main"));
+        assert!(names.contains("User"));
+        assert!(names.contains("ID"));
+        assert!(names.contains("Amount"));
+        assert!(names.contains("Greeter"));
+        assert!(names.contains("Mapper"));
+        assert!(!names.contains("price")); // multiline type-group continuation
+        assert!(!names.contains("Name")); // struct field, not a type
+        assert!(names.contains("Stack"));
+        assert!(names.contains("NewUser"));
+        assert!(names.contains("ApplyDiscount"));
+        assert!(names.contains("main"));
+        let user = entities
+            .iter()
+            .find(|e| {
+                e.get("name").and_then(|v| v.as_str()) == Some("User")
+                    && e.get("kind").and_then(|v| v.as_str()) == Some("class")
+            })
+            .expect("User");
+        let start = user.get("line_start").and_then(|v| v.as_u64()).unwrap();
+        let end = user.get("line_end").and_then(|v| v.as_u64()).unwrap();
+        assert!(end > start);
         let langs = result
             .get("languages")
             .and_then(|v| v.get("languages"))

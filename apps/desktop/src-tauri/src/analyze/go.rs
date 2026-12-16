@@ -14,9 +14,7 @@ fn package_re() -> &'static Regex {
 
 fn import_single_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?m)^import\s+(?:([A-Za-z_]\w*|\.|_)\s+)?"([^"]+)""#).unwrap()
-    })
+    RE.get_or_init(|| Regex::new(r#"(?m)^import\s+(?:([A-Za-z_]\w*|\.|_)\s+)?"([^"]+)""#).unwrap())
 }
 
 fn import_block_head_re() -> &'static Regex {
@@ -44,11 +42,79 @@ fn type_block_head_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?m)^type\s*\(").unwrap())
 }
 
-fn type_spec_re() -> &'static Regex {
+fn type_spec_start_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"(?m)^\s*(?P<name>[A-Za-z_]\w*)(?:\[[^\]]+\])?\s+(?P<body>.+)$").unwrap()
-    })
+    RE.get_or_init(|| Regex::new(r"^\s*(?P<name>[A-Za-z_]\w*)(?:\[[^\]]+\])?\s+").unwrap())
+}
+
+fn struct_or_interface_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(?:struct|interface)\b").unwrap())
+}
+
+/// End index of a (possibly multiline) type expression inside a `type (` group.
+fn consume_type_expr(content: &str, start: usize) -> usize {
+    let bytes = content.as_bytes();
+    let n = bytes.len();
+    let mut i = start;
+    while i < n && matches!(bytes[i] as char, ' ' | '\t') {
+        i += 1;
+    }
+    if i < n && bytes[i] as char == '=' {
+        i += 1;
+        while i < n && matches!(bytes[i] as char, ' ' | '\t') {
+            i += 1;
+        }
+    }
+    let mut depth_paren = 0usize;
+    let mut depth_brack = 0usize;
+    let mut depth_brace = 0usize;
+    let mut started = false;
+    while i < n {
+        let ch = bytes[i] as char;
+        match ch {
+            '"' | '\'' | '`' => {
+                // Skip to closing quote (naive; comments already stripped).
+                let quote = ch;
+                i += 1;
+                while i < n {
+                    if bytes[i] as char == '\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] as char == quote {
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+                started = true;
+                continue;
+            }
+            '(' => {
+                depth_paren += 1;
+                started = true;
+            }
+            ')' => depth_paren = depth_paren.saturating_sub(1),
+            '[' => {
+                depth_brack += 1;
+                started = true;
+            }
+            ']' => depth_brack = depth_brack.saturating_sub(1),
+            '{' => {
+                depth_brace += 1;
+                started = true;
+            }
+            '}' => depth_brace = depth_brace.saturating_sub(1),
+            '\n' if started && depth_paren == 0 && depth_brack == 0 && depth_brace == 0 => {
+                return i;
+            }
+            c if !matches!(c, ' ' | '\t' | '\r' | '\n') => started = true,
+            _ => {}
+        }
+        i += 1;
+    }
+    n
 }
 
 fn func_head_re() -> &'static Regex {
@@ -215,7 +281,11 @@ pub fn analyze_go_mod_deps(
         .map(|e| e.into_path())
         .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("go.mod") && !p.is_symlink())
         .collect();
-    mod_files.sort_by_key(|p| p.strip_prefix(&root_canon).map(|r| r.components().count()).unwrap_or(99));
+    mod_files.sort_by_key(|p| {
+        p.strip_prefix(&root_canon)
+            .map(|r| r.components().count())
+            .unwrap_or(99)
+    });
 
     for mod_path in mod_files {
         let Ok(rel_parts) = mod_path.strip_prefix(&root_canon) else {
@@ -295,6 +365,156 @@ pub fn analyze_go_mod_deps(
     (entities, edges, root_module)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn add_type_entity(
+    entities: &mut Vec<ExtractedEntity>,
+    edges: &mut Vec<ExtractedEdge>,
+    type_ids: &mut std::collections::HashMap<String, String>,
+    module_id: &str,
+    pkg_qname: &str,
+    rel: &str,
+    name: &str,
+    start: u32,
+    end: u32,
+    go_kind: &str,
+    underlying: Option<&str>,
+) {
+    let qname = format!("{pkg_qname}.{name}");
+    let type_id = entity_id(&["class", rel, &qname]);
+    type_ids.insert(name.to_string(), type_id.clone());
+    let payload = match underlying {
+        Some(u) => payload_with(&[("go_kind", json!(go_kind)), ("underlying", json!(u))]),
+        None => payload_with(&[("go_kind", json!(go_kind))]),
+    };
+    entities.push(ExtractedEntity {
+        id: type_id.clone(),
+        kind: "class".into(),
+        name: name.to_string(),
+        qualified_name: qname,
+        file_path: rel.to_string(),
+        line_start: start,
+        line_end: end,
+        language: "go".into(),
+        payload,
+    });
+    edges.push(ExtractedEdge {
+        id: entity_id(&["contains", module_id, &type_id]),
+        from_id: module_id.to_string(),
+        to_id: type_id,
+        edge_type: "contains".into(),
+        payload: Default::default(),
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn extract_type_specs_from_block(
+    source: &str,
+    block_content_start: usize,
+    block_close: usize,
+    entities: &mut Vec<ExtractedEntity>,
+    edges: &mut Vec<ExtractedEdge>,
+    type_ids: &mut std::collections::HashMap<String, String>,
+    module_id: &str,
+    pkg_qname: &str,
+    rel: &str,
+) {
+    let content = &source[block_content_start..block_close];
+    let mut pos = 0usize;
+    while pos < content.len() {
+        let slice = &content[pos..];
+        let Some(caps) = type_spec_start_re().captures(slice) else {
+            pos += 1;
+            continue;
+        };
+        let full = caps.get(0).unwrap();
+        if full.start() != 0 {
+            pos += 1;
+            continue;
+        }
+        let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
+        let abs_start =
+            block_content_start + pos + caps.name("name").map(|m| m.start()).unwrap_or(0);
+        let after = pos + full.end();
+        let rest = content[after..].trim_start();
+        let leading_ws = content[after..].len() - rest.len();
+        let mut go_kind = "defined";
+        let mut check = rest;
+        let mut body_abs = block_content_start + after + leading_ws;
+        if let Some(stripped) = check.strip_prefix('=') {
+            go_kind = "alias";
+            check = stripped.trim_start();
+            body_abs = block_content_start + after + (content[after..].len() - check.len());
+        }
+
+        if struct_or_interface_re().is_match(check) {
+            let kind = if check.starts_with("struct") {
+                "struct"
+            } else {
+                "interface"
+            };
+            let kind_word_len = kind.len();
+            let brace = find_opening_brace(source, body_abs + kind_word_len);
+            let (end_line, next_pos, underlying) = if let Some(brace) = brace {
+                let end_idx = balanced_close(source, brace, '{', '}').unwrap_or(brace);
+                let underlying = source[body_abs..=end_idx].trim().to_string();
+                let next = end_idx.saturating_sub(block_content_start) + 1;
+                (line_at(source, end_idx), next, underlying)
+            } else {
+                let next = after + leading_ws + kind_word_len;
+                (line_at(source, abs_start), next, kind.to_string())
+            };
+            let reported_kind = if go_kind == "defined" { kind } else { "alias" };
+            add_type_entity(
+                entities,
+                edges,
+                type_ids,
+                module_id,
+                pkg_qname,
+                rel,
+                name,
+                line_at(source, abs_start),
+                end_line,
+                reported_kind,
+                if go_kind == "alias" {
+                    Some(underlying.as_str())
+                } else {
+                    None
+                },
+            );
+            pos = next_pos;
+            continue;
+        }
+
+        let expr_end = consume_type_expr(content, after);
+        let mut underlying = content[after..expr_end].trim().to_string();
+        if let Some(stripped) = underlying.strip_prefix('=').map(str::trim) {
+            underlying = stripped.to_string();
+            go_kind = "alias";
+        }
+        if !underlying.is_empty() {
+            let end_idx = block_content_start + after.max(expr_end.saturating_sub(1));
+            add_type_entity(
+                entities,
+                edges,
+                type_ids,
+                module_id,
+                pkg_qname,
+                rel,
+                name,
+                line_at(source, abs_start),
+                line_at(source, end_idx),
+                go_kind,
+                Some(&underlying),
+            );
+        }
+        pos = if expr_end < content.len() {
+            expr_end + 1
+        } else {
+            expr_end
+        };
+    }
+}
+
 pub fn analyze_go_file(
     root: &Path,
     path: &Path,
@@ -307,16 +527,16 @@ pub fn analyze_go_file(
     let module_dir = module_dir_for_file(root, path);
     let resolved_module = module_path
         .map(|s| s.to_string())
-        .or_else(|| {
-            module_dir
-                .as_ref()
-                .and_then(|d| parse_go_mod(d).0)
-        });
+        .or_else(|| module_dir.as_ref().and_then(|d| parse_go_mod(d).0));
 
     let rel_to_module = if let Some(dir) = &module_dir {
         path.canonicalize()
             .ok()
-            .and_then(|p| p.strip_prefix(dir).ok().map(|r| r.to_string_lossy().replace('\\', "/")))
+            .and_then(|p| {
+                p.strip_prefix(dir)
+                    .ok()
+                    .map(|r| r.to_string_lossy().replace('\\', "/"))
+            })
             .unwrap_or_else(|| rel.clone())
     } else {
         rel.clone()
@@ -361,7 +581,10 @@ pub fn analyze_go_file(
             let content = &source[open + 1..close];
             for line in import_line_re().captures_iter(content) {
                 let target = line.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
-                let lineno = line_at(&source, open + 1 + line.get(0).map(|m| m.start()).unwrap_or(0));
+                let lineno = line_at(
+                    &source,
+                    open + 1 + line.get(0).map(|m| m.start()).unwrap_or(0),
+                );
                 imports.push((target, lineno));
             }
         }
@@ -394,43 +617,17 @@ pub fn analyze_go_file(
         let open = head.end() - 1;
         if let Some(close) = balanced_close(&source, open, '(', ')') {
             blocked.push((head.start(), close + 1));
-            let content = &source[open + 1..close];
-            for caps in type_spec_re().captures_iter(content) {
-                let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
-                let body = caps.name("body").map(|m| m.as_str()).unwrap_or("").trim();
-                let abs = open + 1 + caps.name("name").map(|m| m.start()).unwrap_or(0);
-                let lineno = line_at(&source, abs);
-                let kind = if body.starts_with("struct") {
-                    "struct"
-                } else if body.starts_with("interface") {
-                    "interface"
-                } else if body.starts_with('=') {
-                    "alias"
-                } else {
-                    "defined"
-                };
-                let qname = format!("{pkg_qname}.{name}");
-                let type_id = entity_id(&["class", &rel, &qname]);
-                type_ids.insert(name.to_string(), type_id.clone());
-                entities.push(ExtractedEntity {
-                    id: type_id.clone(),
-                    kind: "class".into(),
-                    name: name.to_string(),
-                    qualified_name: qname,
-                    file_path: rel.clone(),
-                    line_start: lineno,
-                    line_end: lineno,
-                    language: "go".into(),
-                    payload: payload_with(&[("go_kind", json!(kind))]),
-                });
-                edges.push(ExtractedEdge {
-                    id: entity_id(&["contains", &module_id, &type_id]),
-                    from_id: module_id.clone(),
-                    to_id: type_id,
-                    edge_type: "contains".into(),
-                    payload: Default::default(),
-                });
-            }
+            extract_type_specs_from_block(
+                &source,
+                open + 1,
+                close,
+                &mut entities,
+                &mut edges,
+                &mut type_ids,
+                &module_id,
+                &pkg_qname,
+                &rel,
+            );
         }
     }
 
@@ -478,11 +675,18 @@ pub fn analyze_go_file(
         };
         let params = &source[open + 1..close];
         let lineno = line_at(&source, caps.get(0).map(|m| m.start()).unwrap_or(0));
-        let receiver = recv
-            .split_whitespace()
-            .last()
-            .map(|t| t.trim_start_matches('*').split('[').next().unwrap_or(t).to_string());
-        let kind = if receiver.is_some() { "method" } else { "function" };
+        let receiver = recv.split_whitespace().last().map(|t| {
+            t.trim_start_matches('*')
+                .split('[')
+                .next()
+                .unwrap_or(t)
+                .to_string()
+        });
+        let kind = if receiver.is_some() {
+            "method"
+        } else {
+            "function"
+        };
         let qname = match &receiver {
             Some(r) => format!("{pkg_qname}.{r}.{name}"),
             None => format!("{pkg_qname}.{name}"),

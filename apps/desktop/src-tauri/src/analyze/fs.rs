@@ -24,10 +24,8 @@ pub fn is_safe_project_file(root: &Path, path: &Path) -> bool {
     let Ok(resolved) = ensure_within_root(root, path) else {
         return false;
     };
-    let Ok(rel) = resolved.strip_prefix(
-        root.canonicalize()
-            .unwrap_or_else(|_| root.to_path_buf()),
-    ) else {
+    let Ok(rel) = resolved.strip_prefix(root.canonicalize().unwrap_or_else(|_| root.to_path_buf()))
+    else {
         return false;
     };
     let parts: Vec<_> = rel.components().collect();
@@ -110,10 +108,7 @@ pub fn detect_languages(root: &Path) -> Map<String, Value> {
         .map(|(name, _)| Value::String((*name).clone()))
         .collect();
     let primary = languages.first().cloned().unwrap_or(Value::Null);
-    let counts_obj: Map<String, Value> = counts
-        .into_iter()
-        .map(|(k, v)| (k, json!(v)))
-        .collect();
+    let counts_obj: Map<String, Value> = counts.into_iter().map(|(k, v)| (k, json!(v))).collect();
     let mut out = Map::new();
     out.insert("languages".into(), Value::Array(languages));
     out.insert("primary".into(), primary);

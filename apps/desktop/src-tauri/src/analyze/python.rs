@@ -10,16 +10,19 @@ use std::sync::OnceLock;
 
 fn class_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?m)^(?P<indent>[ \t]*)class\s+(?P<name>[A-Za-z_]\w*)\s*(?:\((?P<bases>[^)]*)\))?\s*:").unwrap())
-}
-
-fn def_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?m)^(?P<indent>[ \t]*)(?:async\s+)?def\s+(?P<name>[A-Za-z_]\w*)\s*\((?P<params>[^)]*)\)\s*(?:->[^:]*)?:\s*$",
+            r"(?m)^(?P<indent>[ \t]*)class\s+(?P<name>[A-Za-z_]\w*)\s*(?:\((?P<bases>[^)]*)\))?\s*:",
         )
         .unwrap()
+    })
+}
+
+fn def_head_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?m)^(?P<indent>[ \t]*)(?:async\s+)?def\s+(?P<name>[A-Za-z_]\w*)\s*\(")
+            .unwrap()
     })
 }
 
@@ -31,6 +34,126 @@ fn import_re() -> &'static Regex {
 fn ident_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"\b([A-Za-z_]\w*)\b").unwrap())
+}
+
+fn balanced_close(source: &str, open_index: usize, opener: char, closer: char) -> Option<usize> {
+    let bytes = source.as_bytes();
+    if open_index >= bytes.len() || bytes[open_index] as char != opener {
+        return None;
+    }
+    let mut depth = 1usize;
+    let mut i = open_index + 1;
+    while i < bytes.len() {
+        let ch = bytes[i] as char;
+        if ch == opener {
+            depth += 1;
+        } else if ch == closer {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn line_at(source: &str, index: usize) -> u32 {
+    (source[..index.min(source.len())]
+        .bytes()
+        .filter(|b| *b == b'\n')
+        .count()
+        + 1) as u32
+}
+
+fn find_signature_colon(source: &str, after_params: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut i = after_params;
+    let mut depth_paren = 0usize;
+    let mut depth_brack = 0usize;
+    let mut depth_brace = 0usize;
+    while i < bytes.len() {
+        let ch = bytes[i] as char;
+        match ch {
+            '(' => depth_paren += 1,
+            ')' => depth_paren = depth_paren.saturating_sub(1),
+            '[' => depth_brack += 1,
+            ']' => depth_brack = depth_brack.saturating_sub(1),
+            '{' => depth_brace += 1,
+            '}' => depth_brace = depth_brace.saturating_sub(1),
+            ':' if depth_paren == 0 && depth_brack == 0 && depth_brace == 0 => return Some(i),
+            '#' => {
+                while i < bytes.len() && bytes[i] as char != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_docstring(source: &str, after_colon: usize) -> Option<String> {
+    let rest = &source[after_colon.min(source.len())..];
+    let trimmed_start = rest.trim_start_matches([' ', '\t', '\r', '\n']);
+    let quote = if trimmed_start.starts_with("\"\"\"") {
+        "\"\"\""
+    } else if trimmed_start.starts_with("'''") {
+        "'''"
+    } else {
+        return None;
+    };
+    let after_open = &trimmed_start[quote.len()..];
+    let end = after_open.find(quote)?;
+    Some(after_open[..end].trim().to_string())
+}
+
+fn parse_import_names(names: &str) -> Vec<String> {
+    names
+        .split(',')
+        .filter_map(|part| {
+            let name = part
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c: char| c == '(' || c == ')' || c == '\\');
+            if name.is_empty() || name == "(" || name == ")" {
+                None
+            } else {
+                Some(name.to_string())
+            }
+        })
+        .collect()
+}
+
+fn collect_import_targets(source: &str) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    for caps in import_re().captures_iter(source) {
+        let lineno = line_at(source, caps.get(0).map(|m| m.start()).unwrap_or(0));
+        let from_mod = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+        let names_raw = caps.get(2).map(|m| m.as_str()).unwrap_or("");
+        let names = if names_raw.trim_start().starts_with('(') {
+            let open_abs =
+                caps.get(2).map(|m| m.start()).unwrap_or(0) + names_raw.find('(').unwrap_or(0);
+            match balanced_close(source, open_abs, '(', ')') {
+                Some(close) => parse_import_names(&source[open_abs + 1..close]),
+                None => parse_import_names(names_raw),
+            }
+        } else {
+            parse_import_names(names_raw)
+        };
+        for name in names {
+            let target = if from_mod.is_empty() {
+                name
+            } else {
+                format!("{from_mod}.{name}")
+            };
+            out.push((target, lineno));
+        }
+    }
+    out
 }
 
 pub fn analyze_python_file(
@@ -52,6 +175,7 @@ pub fn analyze_python_file(
     }
     let module_id = entity_id(&["module", &rel]);
     let line_end = source.lines().count().max(1) as u32;
+    let module_doc = extract_docstring(&source, 0).unwrap_or_default();
     let mut entities = vec![ExtractedEntity {
         id: module_id.clone(),
         kind: "module".into(),
@@ -65,47 +189,37 @@ pub fn analyze_python_file(
         line_start: 1,
         line_end,
         language: "python".into(),
-        payload: empty_payload(),
+        payload: if module_doc.is_empty() {
+            empty_payload()
+        } else {
+            payload_with(&[("docstring", json!(module_doc))])
+        },
     }];
     let mut edges = Vec::new();
 
-    for caps in import_re().captures_iter(&source) {
-        let lineno = line_at(&source, caps.get(0).map(|m| m.start()).unwrap_or(0));
-        let from_mod = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-        let names = caps.get(2).map(|m| m.as_str()).unwrap_or("");
-        for part in names.split(',') {
-            let name = part.split_whitespace().next().unwrap_or("").trim();
-            if name.is_empty() || name == "(" || name == ")" {
-                continue;
-            }
-            let target = if from_mod.is_empty() {
-                name.to_string()
-            } else {
-                format!("{from_mod}.{name}")
-            };
-            let ext_id = entity_id(&["ext", &target]);
-            edges.push(ExtractedEdge {
-                id: entity_id(&["import", &rel, &lineno.to_string(), &target]),
-                from_id: module_id.clone(),
-                to_id: ext_id.clone(),
-                edge_type: "imports".into(),
-                payload: payload_with(&[("name", json!(target)), ("external", json!(true))]),
-            });
-            entities.push(ExtractedEntity {
-                id: ext_id,
-                kind: "external_module".into(),
-                name: target.split('.').next().unwrap_or(&target).to_string(),
-                qualified_name: target,
-                file_path: rel.clone(),
-                line_start: lineno,
-                line_end: lineno,
-                language: "python".into(),
-                payload: payload_with(&[("external", json!(true))]),
-            });
-        }
+    for (target, lineno) in collect_import_targets(&source) {
+        let ext_id = entity_id(&["ext", &target]);
+        edges.push(ExtractedEdge {
+            id: entity_id(&["import", &rel, &lineno.to_string(), &target]),
+            from_id: module_id.clone(),
+            to_id: ext_id.clone(),
+            edge_type: "imports".into(),
+            payload: payload_with(&[("name", json!(target)), ("external", json!(true))]),
+        });
+        entities.push(ExtractedEntity {
+            id: ext_id,
+            kind: "external_module".into(),
+            name: target.split('.').next().unwrap_or(&target).to_string(),
+            qualified_name: target,
+            file_path: rel.clone(),
+            line_start: lineno,
+            line_end: lineno,
+            language: "python".into(),
+            payload: payload_with(&[("external", json!(true))]),
+        });
     }
 
-    let mut class_ranges: Vec<(usize, String, String, u32)> = Vec::new(); // indent_len, name, id, line
+    let mut class_ranges: Vec<(usize, String, String, u32)> = Vec::new();
     for caps in class_re().captures_iter(&source) {
         let indent = caps.name("indent").map(|m| m.as_str()).unwrap_or("");
         let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
@@ -122,6 +236,15 @@ pub fn analyze_python_file(
             .iter()
             .any(|b| b.ends_with("Model") || b == "models.Model");
         let kind = if is_django { "django_model" } else { "class" };
+        let colon = caps.get(0).map(|m| m.end()).unwrap_or(0);
+        let docstring = extract_docstring(&source, colon).unwrap_or_default();
+        let mut pairs = vec![
+            ("bases", json!(bases)),
+            ("is_django_model", json!(is_django)),
+        ];
+        if !docstring.is_empty() {
+            pairs.push(("docstring", json!(docstring)));
+        }
         entities.push(ExtractedEntity {
             id: class_id.clone(),
             kind: kind.into(),
@@ -131,10 +254,7 @@ pub fn analyze_python_file(
             line_start: lineno,
             line_end: lineno,
             language: "python".into(),
-            payload: payload_with(&[
-                ("bases", json!(bases)),
-                ("is_django_model", json!(is_django)),
-            ]),
+            payload: payload_with(&pairs),
         });
         edges.push(ExtractedEdge {
             id: entity_id(&["contains", &module_id, &class_id]),
@@ -146,10 +266,18 @@ pub fn analyze_python_file(
         class_ranges.push((indent.chars().count(), name.to_string(), class_id, lineno));
     }
 
-    for caps in def_re().captures_iter(&source) {
+    for caps in def_head_re().captures_iter(&source) {
         let indent = caps.name("indent").map(|m| m.as_str()).unwrap_or("");
         let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
-        let params = caps.name("params").map(|m| m.as_str()).unwrap_or("");
+        let head_end = caps.get(0).map(|m| m.end()).unwrap_or(0);
+        let open = head_end.saturating_sub(1);
+        let Some(close) = balanced_close(&source, open, '(', ')') else {
+            continue;
+        };
+        let Some(colon) = find_signature_colon(&source, close + 1) else {
+            continue;
+        };
+        let params = &source[open + 1..close];
         let lineno = line_at(&source, caps.get(0).map(|m| m.start()).unwrap_or(0));
         let indent_len = indent.chars().count();
         let owner = class_ranges
@@ -157,7 +285,11 @@ pub fn analyze_python_file(
             .rev()
             .find(|(ci, _, _, cl)| *ci < indent_len && *cl <= lineno)
             .map(|(_, n, _, _)| n.clone());
-        let kind = if owner.is_some() { "method" } else { "function" };
+        let kind = if owner.is_some() {
+            "method"
+        } else {
+            "function"
+        };
         let qname = match &owner {
             Some(o) => format!("{module_qname}.{o}.{name}"),
             None => format!("{module_qname}.{name}"),
@@ -178,6 +310,11 @@ pub fn analyze_python_file(
             })
             .filter(|a| !a.is_empty() && a != "self" && a != "cls" && !a.starts_with('*'))
             .collect();
+        let docstring = extract_docstring(&source, colon + 1).unwrap_or_default();
+        let mut pairs = vec![("args", json!(args))];
+        if !docstring.is_empty() {
+            pairs.push(("docstring", json!(docstring)));
+        }
         entities.push(ExtractedEntity {
             id: fn_id.clone(),
             kind: kind.into(),
@@ -187,7 +324,7 @@ pub fn analyze_python_file(
             line_start: lineno,
             line_end: lineno,
             language: "python".into(),
-            payload: payload_with(&[("args", json!(args))]),
+            payload: payload_with(&pairs),
         });
         let parent_id = owner
             .as_ref()
@@ -206,9 +343,7 @@ pub fn analyze_python_file(
             payload: Default::default(),
         });
 
-        // Rough body: until next def/class at same or lower indent.
-        let start = caps.get(0).map(|m| m.end()).unwrap_or(0);
-        let body = body_slice(&source, start, indent_len);
+        let body = body_slice(&source, colon + 1, indent_len);
         for ident in ident_re().find_iter(body) {
             let id = ident.as_str();
             if matches!(
@@ -251,10 +386,6 @@ pub fn analyze_python_file(
     }
 
     Ok((entities, edges))
-}
-
-fn line_at(source: &str, index: usize) -> u32 {
-    (source[..index.min(source.len())].bytes().filter(|b| *b == b'\n').count() + 1) as u32
 }
 
 fn body_slice(source: &str, start: usize, parent_indent: usize) -> &str {

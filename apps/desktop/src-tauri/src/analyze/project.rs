@@ -14,7 +14,10 @@ pub fn analyze_project(
     root_path: &str,
     exclude_paths: &[String],
 ) -> Result<Map<String, Value>, String> {
-    let root = ensure_within_root(std::path::Path::new(root_path), std::path::Path::new(root_path))?;
+    let root = ensure_within_root(
+        std::path::Path::new(root_path),
+        std::path::Path::new(root_path),
+    )?;
     if !root.is_dir() {
         return Err(format!("project root not found: {root_path}"));
     }
@@ -23,10 +26,7 @@ pub fn analyze_project(
     let mut entities: Vec<ExtractedEntity> = Vec::new();
     let mut edges: Vec<ExtractedEdge> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
-    let exclude: HashSet<String> = exclude_paths
-        .iter()
-        .map(|p| p.replace('\\', "/"))
-        .collect();
+    let exclude: HashSet<String> = exclude_paths.iter().map(|p| p.replace('\\', "/")).collect();
 
     let (go_mod_entities, go_mod_edges, _root_module) = analyze_go_mod_deps(&root);
     for entity in go_mod_entities {
@@ -42,9 +42,10 @@ pub fn analyze_project(
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        if exclude.iter().any(|ex| {
-            rel == *ex || rel.starts_with(&(ex.trim_end_matches('/').to_string() + "/"))
-        }) {
+        if exclude
+            .iter()
+            .any(|ex| rel == *ex || rel.starts_with(&(ex.trim_end_matches('/').to_string() + "/")))
+        {
             continue;
         }
         let suffix = path
@@ -151,10 +152,7 @@ pub fn analyze_project(
 }
 
 fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
-    let modules: Vec<&ExtractedEntity> = entities
-        .iter()
-        .filter(|e| e.kind == "module")
-        .collect();
+    let modules: Vec<&ExtractedEntity> = entities.iter().filter(|e| e.kind == "module").collect();
     for edge in edges.iter_mut() {
         if edge.edge_type != "imports" {
             continue;
@@ -172,7 +170,10 @@ fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
                     && m.payload.get("manifest").and_then(|v| v.as_bool()) != Some(true)
             })
             .collect();
-        let mut target = candidates.iter().find(|m| m.qualified_name == name).copied();
+        let mut target = candidates
+            .iter()
+            .find(|m| m.qualified_name == name)
+            .copied();
         if target.is_none() && source_lang == Some("python") {
             if let Some((parent, _)) = name.rsplit_once('.') {
                 target = candidates

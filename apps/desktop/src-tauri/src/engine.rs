@@ -33,14 +33,13 @@ pub fn analyze_project(
 
     if let Some(dsn) = postgres_dsn.filter(|s| !s.trim().is_empty()) {
         // Optional DB enrichment remains on the Python sidecar for now.
-        if let Ok(enriched) = rpc_enrich_with_postgres(
+        // Surface sidecar failures so a configured DSN is not silently ignored.
+        result = rpc_enrich_with_postgres(
             root_path,
             &dsn,
             postgres_schema.as_deref().unwrap_or("public"),
             &result,
-        ) {
-            result = enriched;
-        }
+        )?;
     }
 
     Ok(Value::Object(result))

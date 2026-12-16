@@ -11,7 +11,8 @@ pub fn impact_query(
     let data = match analysis {
         Some(a) => a,
         None => {
-            let root = root_path.ok_or_else(|| "root_path required when analysis missing".to_string())?;
+            let root =
+                root_path.ok_or_else(|| "root_path required when analysis missing".to_string())?;
             analyze_project(root, &[])?
         }
     };
@@ -162,7 +163,10 @@ pub fn impact_query(
             "change_kind": change_kind,
         }),
     );
-    out.insert("impacted_entities".into(), Value::Array(impacted_entities.clone()));
+    out.insert(
+        "impacted_entities".into(),
+        Value::Array(impacted_entities.clone()),
+    );
     out.insert("edges".into(), Value::Array(impact_edges));
     out.insert("files".into(), json!(files_sorted));
     out.insert("summary".into(), json!(summary));

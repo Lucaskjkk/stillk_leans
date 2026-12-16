@@ -48,7 +48,10 @@ pub fn ensure_within_root(root: &Path, candidate: &Path) -> Result<PathBuf, Stri
         .canonicalize()
         .map_err(|e| format!("path not found: {e}"))?;
     if resolved != root_resolved && !resolved.starts_with(&root_resolved) {
-        return Err(format!("path escapes project root: {}", candidate.display()));
+        return Err(format!(
+            "path escapes project root: {}",
+            candidate.display()
+        ));
     }
     Ok(resolved)
 }
