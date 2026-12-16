@@ -474,12 +474,13 @@ fn block_end_line(source: &str, start_line: u32, indent_len: usize) -> u32 {
         if line_no < start_line {
             continue;
         }
-        // Include the header line so open bases/`(` state carries into the body.
+        // Use prior-line state so a dedented closer (`)"""`, `)`, `]`) that ends
+        // a multiline construct is still treated as inside the class.
+        let in_continuation = triple.is_some() || paren > 0 || brack > 0 || brace > 0;
         scan_python_line_depths(line, &mut triple, &mut paren, &mut brack, &mut brace);
         if line_no == start_line {
             continue;
         }
-        let in_continuation = triple.is_some() || paren > 0 || brack > 0 || brace > 0;
         let trimmed = line.trim_start_matches([' ', '\t']);
         if trimmed.is_empty() || trimmed.starts_with('#') || in_continuation {
             end = line_no;
