@@ -8,7 +8,7 @@ use db::{
 };
 use domain::interconnect::{summarize_interconnect, InterconnectSummary};
 use domain::paths::{normalize_project_root, resolve_project_root};
-use domain::repo::{detect_repo_provider, parse_remote_repo, RemoteRepo};
+use domain::repo::{detect_repo_provider, parse_remote_repo, remote_project_record, RemoteRepo};
 use engine::EnginePingResult;
 use serde_json::Value;
 use tauri::Manager;
@@ -122,8 +122,11 @@ fn create_project(
     root_path: String,
     workspace_id: Option<String>,
 ) -> Result<Project, String> {
-    let normalized = normalize_project_root(&root_path)?;
     let id = Uuid::new_v4().to_string();
+    if let Some((url, settings)) = remote_project_record(&root_path) {
+        return db::upsert_project(&db, &id, workspace_id.as_deref(), &name, &url, &settings);
+    }
+    let normalized = normalize_project_root(&root_path)?;
     db::upsert_project(&db, &id, workspace_id.as_deref(), &name, &normalized, "{}")
 }
 
@@ -149,6 +152,12 @@ fn analyze_project(
     postgres_dsn: Option<String>,
     postgres_schema: Option<String>,
 ) -> Result<Value, String> {
+    if remote_project_record(&root_path).is_some() {
+        return Err(
+            "Projeto conectado pelo repositório remoto. Não é preciso informar uma pasta local."
+                .into(),
+        );
+    }
     let resolved = resolve_project_root(&root_path)?;
     let result = engine::analyze_project(
         &resolved.to_string_lossy(),
@@ -175,6 +184,12 @@ fn run_impact(
     target_qualified_name: String,
     change_kind: String,
 ) -> Result<Value, String> {
+    if remote_project_record(&root_path).is_some() {
+        return Err(
+            "Projeto conectado pelo repositório remoto. Não é preciso informar uma pasta local."
+                .into(),
+        );
+    }
     let resolved = resolve_project_root(&root_path)?;
     let analysis = db::latest_result(&db, &project_id)?;
     let report = engine::impact_query(

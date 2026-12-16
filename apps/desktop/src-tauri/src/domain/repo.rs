@@ -108,6 +108,19 @@ pub fn parse_remote_repo(url: &str) -> Option<RemoteRepo> {
     })
 }
 
+/// Canonical remote URL plus settings stored on a project that has no local folder.
+pub fn remote_project_record(url: &str) -> Option<(String, String)> {
+    let repo = parse_remote_repo(url)?;
+    let settings = serde_json::json!({
+        "source": "remote",
+        "provider": repo.provider,
+        "remote_id": repo.id,
+        "remote_url": repo.url,
+    })
+    .to_string();
+    Some((repo.url, settings))
+}
+
 fn has_http_scheme(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
@@ -173,6 +186,17 @@ mod tests {
         assert_eq!(ssh_url.id, "github:acme/widget");
         let upper = parse_remote_repo("HTTPS://github.com/acme/widget").unwrap();
         assert_eq!(upper.url, "https://github.com/acme/widget");
+    }
+
+    #[test]
+    fn remote_project_record_uses_canonical_url() {
+        let (url, settings) = remote_project_record("git@github.com:acme/widget.git").unwrap();
+        assert_eq!(url, "https://github.com/acme/widget");
+        let value: serde_json::Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(value["source"], "remote");
+        assert_eq!(value["provider"], "github");
+        assert_eq!(value["remote_id"], "github:acme/widget");
+        assert!(remote_project_record("/tmp/local-repo").is_none());
     }
 
     #[test]

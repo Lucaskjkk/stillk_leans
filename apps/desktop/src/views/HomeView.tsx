@@ -19,6 +19,7 @@ type Props = {
   remoteRepos?: RemoteRepo[];
   onAdd: () => void;
   onAddRemote?: (repo: RemoteRepo) => Promise<void> | void;
+  onOpenRemote?: (repo: RemoteRepo) => void;
   onRemoveRemote?: (repo: RemoteRepo) => void;
   forceRemoteForm?: boolean;
   onRemoteFormHandled?: () => void;
@@ -42,6 +43,7 @@ export function HomeView({
   remoteRepos = [],
   onAdd,
   onAddRemote,
+  onOpenRemote,
   onRemoveRemote,
   forceRemoteForm = false,
   onRemoteFormHandled,
@@ -312,7 +314,7 @@ export function HomeView({
           <div className="remote-repos-head">
             <strong>Remotos</strong>
             <span className="muted">
-              Abra a pasta local correspondente para analisar
+              Conectados pela URL. Não precisam de pasta local.
             </span>
           </div>
           <ul className="repo-link-list home-remotes">
@@ -337,15 +339,17 @@ export function HomeView({
                   </div>
                 </div>
                 <div className="actions">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={onAdd}
-                    disabled={busy}
-                  >
-                    <FolderGit2 size={14} />
-                    Abrir pasta
-                  </button>
+                  {onOpenRemote ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onOpenRemote(repo)}
+                      disabled={busy}
+                    >
+                      <FolderGit2 size={14} />
+                      Abrir
+                    </button>
+                  ) : null}
                   {onRemoveRemote ? (
                     <button
                       type="button"

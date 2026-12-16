@@ -7,6 +7,7 @@ import {
   summarizeInterconnect,
   type InterconnectSummary,
 } from "../lib/interconnect";
+import { isRemoteProject } from "../lib/remoteProject";
 import type { AnalysisResult, Project, ViewId } from "../lib/types";
 
 type Props = {
@@ -46,6 +47,7 @@ export function OverviewView({
   const stats = analysis?.stats;
   const languages = analysis?.languages?.languages ?? [];
   const hasMap = Boolean(analysis?.graph?.nodes?.length);
+  const remoteOnly = isRemoteProject(project);
 
   return (
     <motion.div
@@ -63,21 +65,34 @@ export function OverviewView({
               {project.root_path}
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onAnalyze}
-            disabled={busy}
-          >
-            {busy ? <RefreshCw size={15} className="spin" /> : <Play size={15} />}
-            {busy
-              ? "Rodando…"
-              : analysis
-                ? "Rodar de novo"
-                : "Rodar projeto"}
-          </button>
+          {remoteOnly ? null : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onAnalyze}
+              disabled={busy}
+            >
+              {busy ? (
+                <RefreshCw size={15} className="spin" />
+              ) : (
+                <Play size={15} />
+              )}
+              {busy
+                ? "Rodando…"
+                : analysis
+                  ? "Rodar de novo"
+                  : "Rodar projeto"}
+            </button>
+          )}
         </div>
         <div className="panel-body">
+          {remoteOnly ? (
+            <p className="muted" style={{ marginTop: 0 }}>
+              Conectado pela URL do repositório. Este projeto não pede pasta
+              local.
+            </p>
+          ) : null}
+
           {busy && !analysis ? (
             <div className="run-progress">
               <div className="run-progress-bar" aria-hidden>

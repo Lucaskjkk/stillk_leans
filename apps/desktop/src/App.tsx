@@ -40,6 +40,11 @@ import {
   updateWorkspace,
 } from "./lib/api";
 import { migrateLegacyOnboarding } from "./lib/auth";
+import {
+  isRemoteProject,
+  projectForRemote,
+  remoteTitle,
+} from "./lib/remoteProject";
 import type {
   AnalysisResult,
   AuthSession,
@@ -195,6 +200,11 @@ function App() {
     setProject(p);
     setError(null);
     setView("overview");
+    if (isRemoteProject(p)) {
+      setAnalysis(null);
+      setImpact(null);
+      return;
+    }
     try {
       const latest = await loadAnalysis(p);
       if (openWorkspaceIdsRef.current.length === 0) return;
@@ -263,12 +273,12 @@ function App() {
   };
 
   const onAnalyze = async () => {
-    if (!project) return;
+    if (!project || isRemoteProject(project)) return;
     await runProject(project);
   };
 
   const onImpact = async (target: string, changeKind: string) => {
-    if (!project) return;
+    if (!project || isRemoteProject(project)) return;
     setBusy(true);
     setError(null);
     try {
@@ -289,7 +299,13 @@ function App() {
 
   const onSaveSettings = async (next: ProjectSettings) => {
     if (!project) return;
-    const settingsJson = JSON.stringify(next);
+    let prev: Record<string, unknown> = {};
+    try {
+      prev = JSON.parse(project.settings_json || "{}") as Record<string, unknown>;
+    } catch {
+      prev = {};
+    }
+    const settingsJson = JSON.stringify({ ...prev, ...next });
     await updateProjectSettings(project.id, settingsJson);
     const list = await refreshProjects();
     const updated = list.find((p) => p.id === project.id);
@@ -318,6 +334,9 @@ function App() {
       setProfile(me);
       setOnboarding("ready");
       setView("home");
+      for (const repo of remoteReposRef.current) {
+        await createProject(remoteTitle(repo), repo.url, ws.id);
+      }
       await refreshProjects();
     } catch (e) {
       setError(String(e));
@@ -526,6 +545,17 @@ function App() {
 
   const showWorkbench = Boolean(project) && view !== "home" && view !== "settings";
 
+  const openRemoteProject = async (repo: RemoteRepo) => {
+    if (!workspace || openWorkspaceIdsRef.current.length === 0) return;
+    const list = await listProjects();
+    let match = projectForRemote(list, repo);
+    if (!match) {
+      match = await createProject(remoteTitle(repo), repo.url, workspace.id);
+      await refreshProjects();
+    }
+    if (match) await selectProject(match);
+  };
+
   const persistRemote = async (repo: RemoteRepo) => {
     const next = [
       ...remoteReposRef.current.filter((r) => r.id !== repo.id),
@@ -534,6 +564,15 @@ function App() {
     remoteReposRef.current = next;
     setRemoteRepos(next);
     await savePendingRepos(next);
+    if (workspace && openWorkspaceIdsRef.current.length > 0) {
+      const created = await createProject(
+        remoteTitle(repo),
+        repo.url,
+        workspace.id,
+      );
+      await refreshProjects();
+      await selectProject(created);
+    }
   };
 
   const dropRemote = async (repo: RemoteRepo) => {
@@ -541,6 +580,9 @@ function App() {
     remoteReposRef.current = next;
     setRemoteRepos(next);
     await savePendingRepos(next);
+    const list = await listProjects();
+    const match = projectForRemote(list, repo);
+    if (match) await removeProject(match);
   };
 
   const openWorkspaces = openWorkspaceIds
@@ -576,6 +618,9 @@ function App() {
           onAddRemote={() => {
             setView("home");
             setForceRemoteForm(true);
+          }}
+          onOpenRemote={(repo) => {
+            void openRemoteProject(repo);
           }}
           onRemoveRemote={dropRemote}
           busy={busy}
@@ -642,6 +687,9 @@ function App() {
                     remoteRepos={remoteRepos}
                     onAdd={addProject}
                     onAddRemote={persistRemote}
+                    onOpenRemote={(repo) => {
+                      void openRemoteProject(repo);
+                    }}
                     onRemoveRemote={dropRemote}
                     forceRemoteForm={forceRemoteForm}
                     onRemoteFormHandled={() => setForceRemoteForm(false)}

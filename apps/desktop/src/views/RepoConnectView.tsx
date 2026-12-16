@@ -148,8 +148,8 @@ export function RepoConnectView({
             Aponte o <span className="accent">código</span>
           </h2>
           <p className="lede">
-            Cole a URL do remoto. Detectamos o provedor e deixamos pronto para o
-            workspace — pastas locais você abre depois.
+            Cole a URL do GitHub, Bitbucket ou GitLab. O remoto já é o projeto —
+            não precisa escolher uma pasta local.
           </p>
 
           <div className="repo-host-pills" aria-hidden>
