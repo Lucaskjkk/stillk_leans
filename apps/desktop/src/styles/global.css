@@ -2241,7 +2241,8 @@ a {
 }
 
 .graph-wrap {
-  height: 560px;
+  position: relative;
+  height: min(72vh, 680px);
   border-radius: 16px;
   border: 1px solid var(--border);
   overflow: hidden;
@@ -2251,6 +2252,122 @@ a {
 .graph-wrap.compact {
   height: 360px;
   border-radius: 12px;
+}
+
+.graph-wrap .react-flow__attribution {
+  display: none;
+}
+
+.graph-wrap .react-flow__controls {
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+
+.graph-wrap .react-flow__controls-button {
+  background: #111 !important;
+  border-bottom: 1px solid var(--border) !important;
+  fill: #d4d4d8 !important;
+}
+
+.graph-wrap .react-flow__controls-button:hover {
+  background: #1a1a1a !important;
+}
+
+.graph-wrap .react-flow__node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.graph-circle-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  border-radius: 999px;
+  border: 1.5px solid;
+  color: var(--foreground);
+  text-align: center;
+  padding: 0.35rem;
+  box-sizing: border-box;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.graph-circle-node:active {
+  cursor: grabbing;
+}
+
+.graph-circle-label {
+  max-width: 86%;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-circle-kind {
+  max-width: 88%;
+  font-size: 0.58rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgba(245, 245, 245, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-circle-handle {
+  width: 6px !important;
+  height: 6px !important;
+  min-width: 6px !important;
+  min-height: 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  opacity: 0;
+}
+
+.graph-legend {
+  position: absolute;
+  z-index: 5;
+  left: 0.75rem;
+  top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  max-width: calc(100% - 7rem);
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(10, 10, 10, 0.82);
+  backdrop-filter: blur(10px);
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+}
+
+.graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.graph-legend i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.graph-legend-hint {
+  color: rgba(161, 161, 170, 0.75);
+  font-size: 0.68rem;
 }
 
 .graph-empty {
