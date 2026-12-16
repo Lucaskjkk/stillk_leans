@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
 import { Sidebar } from "./components/Sidebar";
+import { WorkbenchTabs } from "./components/WorkbenchTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
 import { WelcomeView } from "./views/WelcomeView";
 import { LoginView } from "./views/LoginView";
@@ -95,6 +96,7 @@ function App() {
   const [impactHistory, setImpactHistory] = useState<ImpactReport[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forceRemoteForm, setForceRemoteForm] = useState(false);
 
   const refreshProjects = useCallback(async () => {
     const list = await listProjects();
@@ -395,7 +397,24 @@ function App() {
     );
   }
 
-  const meta = titles[view];
+  const showWorkbench = Boolean(project) && view !== "home" && view !== "settings";
+
+  const persistRemote = async (repo: RemoteRepo) => {
+    const next = [
+      ...remoteReposRef.current.filter((r) => r.id !== repo.id),
+      repo,
+    ];
+    remoteReposRef.current = next;
+    setRemoteRepos(next);
+    await savePendingRepos(next);
+  };
+
+  const dropRemote = async (repo: RemoteRepo) => {
+    const next = remoteReposRef.current.filter((r) => r.id !== repo.id);
+    remoteReposRef.current = next;
+    setRemoteRepos(next);
+    await savePendingRepos(next);
+  };
 
   return (
     <div className="app-root">
@@ -403,22 +422,45 @@ function App() {
       <div className="shell">
         <Sidebar
           view={view}
-          onChange={setView}
+          onChange={(next) => {
+            if (next === "settings") {
+              setView("settings");
+              return;
+            }
+            setView(next);
+          }}
           profile={profile}
           workspace={workspace}
+          projects={projects}
+          selectedId={project?.id ?? null}
+          onSelectProject={selectProject}
+          onAddProject={addProject}
+          onDeleteProject={removeProject}
+          remoteRepos={remoteRepos}
+          onAddRemote={() => {
+            setView("home");
+            setForceRemoteForm(true);
+          }}
+          onRemoveRemote={dropRemote}
+          busy={busy}
         />
         <div className="main">
-          <header className="topbar">
-            <div>
-              <h1>{meta.title}</h1>
-              <p>{meta.subtitle}</p>
-            </div>
-            {project ? (
-              <span className="badge accent">{project.name}</span>
-            ) : (
+          {showWorkbench && project ? (
+            <WorkbenchTabs
+              view={view}
+              projectName={project.name}
+              onChange={setView}
+              disabled={busy}
+            />
+          ) : (
+            <header className="topbar">
+              <div>
+                <h1>{titles[view].title}</h1>
+                <p>{titles[view].subtitle}</p>
+              </div>
               <span className="badge accent">{workspace.name}</span>
-            )}
-          </header>
+            </header>
+          )}
           <main className="content">
             <AnimatePresence mode="wait">
               <motion.div
@@ -433,28 +475,11 @@ function App() {
                     workspace={workspace}
                     projects={projects}
                     remoteRepos={remoteRepos}
-                    selectedId={project?.id ?? null}
-                    onSelect={selectProject}
-                    onRun={runProject}
                     onAdd={addProject}
-                    onDelete={removeProject}
-                    onAddRemote={async (repo) => {
-                      const next = [
-                        ...remoteReposRef.current.filter((r) => r.id !== repo.id),
-                        repo,
-                      ];
-                      remoteReposRef.current = next;
-                      setRemoteRepos(next);
-                      await savePendingRepos(next);
-                    }}
-                    onRemoveRemote={async (repo) => {
-                      const next = remoteReposRef.current.filter(
-                        (r) => r.id !== repo.id,
-                      );
-                      remoteReposRef.current = next;
-                      setRemoteRepos(next);
-                      await savePendingRepos(next);
-                    }}
+                    onAddRemote={persistRemote}
+                    onRemoveRemote={dropRemote}
+                    forceRemoteForm={forceRemoteForm}
+                    onRemoteFormHandled={() => setForceRemoteForm(false)}
                     busy={busy}
                   />
                 ) : null}

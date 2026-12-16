@@ -1,11 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ChevronRight,
   FolderGit2,
   FolderOpen,
   Link2,
-  Play,
   Trash2,
 } from "lucide-react";
 import { ProviderIcon } from "../components/ProviderIcons";
@@ -16,21 +15,13 @@ type Props = {
   workspace: Workspace;
   projects: Project[];
   remoteRepos?: RemoteRepo[];
-  selectedId: string | null;
-  onSelect: (project: Project) => void;
-  onRun: (project: Project) => void;
   onAdd: () => void;
-  onDelete: (project: Project) => void;
   onAddRemote?: (repo: RemoteRepo) => Promise<void> | void;
   onRemoveRemote?: (repo: RemoteRepo) => void;
+  forceRemoteForm?: boolean;
+  onRemoteFormHandled?: () => void;
   busy?: boolean;
 };
-
-function shortPath(path: string): string {
-  const parts = path.split(/[/\\]/).filter(Boolean);
-  if (parts.length <= 3) return path;
-  return `…/${parts.slice(-3).join("/")}`;
-}
 
 function providerLabel(provider: RemoteRepo["provider"]): string {
   if (provider === "github") return "GitHub";
@@ -42,21 +33,27 @@ export function HomeView({
   workspace,
   projects,
   remoteRepos = [],
-  selectedId,
-  onSelect,
-  onRun,
   onAdd,
-  onDelete,
   onAddRemote,
   onRemoveRemote,
+  forceRemoteForm = false,
+  onRemoteFormHandled,
   busy,
 }: Props) {
   const isEmpty = projects.length === 0 && remoteRepos.length === 0;
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState(forceRemoteForm);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [addingRemote, setAddingRemote] = useState(false);
   const submitEpoch = useRef(0);
+
+  useEffect(() => {
+    if (forceRemoteForm) {
+      setConnecting(true);
+      setRemoteError(null);
+      onRemoteFormHandled?.();
+    }
+  }, [forceRemoteForm, onRemoteFormHandled]);
 
   const dismissRemoteForm = () => {
     submitEpoch.current += 1;
@@ -95,6 +92,50 @@ export function HomeView({
     }
   };
 
+  const remoteForm = connecting ? (
+    <div className="start-remote-form home-remote-form">
+      <label className="field">
+        <span>URL do repositório</span>
+        <input
+          value={remoteUrl}
+          onChange={(e) => {
+            setRemoteUrl(e.target.value);
+            setRemoteError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submitRemote();
+            }
+          }}
+          placeholder="https://github.com/org/repo"
+          disabled={busy || addingRemote}
+          autoFocus
+        />
+      </label>
+      {remoteError ? <p className="toast-error">{remoteError}</p> : null}
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => void submitRemote()}
+          disabled={busy || addingRemote || !remoteUrl.trim()}
+        >
+          <Link2 size={14} />
+          Adicionar remoto
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={dismissRemoteForm}
+          disabled={addingRemote}
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   if (isEmpty) {
     return (
       <div className="start-screen">
@@ -107,8 +148,8 @@ export function HomeView({
           <p className="start-kicker">{workspace.name}</p>
           <h2 className="start-title">Começar</h2>
           <p className="start-copy">
-            Abra um repositório local ou conecte um remoto para montar o mapa do
-            código.
+            Abra um repositório local ou conecte um remoto. Os projetos aparecem
+            na sidebar, no estilo de collections.
           </p>
 
           <div className="start-actions">
@@ -149,56 +190,14 @@ export function HomeView({
             </button>
           </div>
 
-          {connecting ? (
-            <div className="start-remote-form">
-              <label className="field">
-                <span>URL do repositório</span>
-                <input
-                  value={remoteUrl}
-                  onChange={(e) => {
-                    setRemoteUrl(e.target.value);
-                    setRemoteError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void submitRemote();
-                    }
-                  }}
-                  placeholder="https://github.com/org/repo"
-                  disabled={busy || addingRemote}
-                  autoFocus
-                />
-              </label>
-              {remoteError ? <p className="toast-error">{remoteError}</p> : null}
-              <div className="actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => void submitRemote()}
-                  disabled={busy || addingRemote || !remoteUrl.trim()}
-                >
-                  <Link2 size={14} />
-                  Adicionar remoto
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={dismissRemoteForm}
-                  disabled={addingRemote}
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          ) : null}
+          {remoteForm}
         </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="home-screen">
+    <div className="home-screen home-hub">
       <motion.div
         className="page-header home-header"
         initial={{ opacity: 0, y: 8 }}
@@ -207,7 +206,11 @@ export function HomeView({
       >
         <div>
           <p className="page-kicker">workspace / {workspace.name}</p>
-          <h2>Repositórios</h2>
+          <h2>Selecione uma collection</h2>
+          <p className="page-copy">
+            Escolha um repositório na sidebar para abrir Overview, grafo, docs e
+            impacto — como uma collection no Postman.
+          </p>
         </div>
         <div className="actions">
           {onAddRemote ? (
@@ -240,48 +243,7 @@ export function HomeView({
         </div>
       </motion.div>
 
-      {connecting && onAddRemote ? (
-        <div className="start-remote-form home-remote-form">
-          <label className="field">
-            <span>URL do repositório</span>
-            <input
-              value={remoteUrl}
-              onChange={(e) => {
-                setRemoteUrl(e.target.value);
-                setRemoteError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void submitRemote();
-                }
-              }}
-              placeholder="https://github.com/org/repo"
-              disabled={busy || addingRemote}
-              autoFocus
-            />
-          </label>
-          {remoteError ? <p className="toast-error">{remoteError}</p> : null}
-          <div className="actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void submitRemote()}
-              disabled={busy || addingRemote || !remoteUrl.trim()}
-            >
-              Adicionar remoto
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={dismissRemoteForm}
-              disabled={addingRemote}
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {remoteForm}
 
       {remoteRepos.length > 0 ? (
         <motion.div
@@ -345,101 +307,6 @@ export function HomeView({
           </ul>
         </motion.div>
       ) : null}
-
-      {projects.length === 0 ? (
-        <div className="home-hint">
-          <FolderOpen size={16} />
-          <span>
-            Nenhum projeto local ainda — abra a pasta do repo para gerar o mapa.
-          </span>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onAdd}
-            disabled={busy}
-          >
-            Abrir pasta
-          </button>
-        </div>
-      ) : (
-        <motion.div
-          className="project-table"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <div className="project-table-head">
-            <span>Projeto</span>
-            <span>Caminho</span>
-            <span>Status</span>
-            <span>Ações</span>
-          </div>
-          {projects.map((project) => {
-            const active = selectedId === project.id;
-            const analyzed = Boolean(project.last_analyzed_at);
-            return (
-              <div
-                key={project.id}
-                className={`project-row${active ? " active" : ""}`}
-                onClick={() => onSelect(project)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") onSelect(project);
-                }}
-                role="button"
-                tabIndex={0}
-              >
-                <div className="project-name">
-                  <div className="project-icon">
-                    <FolderGit2 size={14} />
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <strong title={project.name}>{project.name}</strong>
-                    <div className="sub">local · git/fs</div>
-                  </div>
-                </div>
-                <span className="project-path" title={project.root_path}>
-                  {shortPath(project.root_path)}
-                </span>
-                <span className={`status-pill${analyzed ? " ok" : ""}`}>
-                  <span className="pulse" />
-                  {analyzed ? "analisado" : "pendente"}
-                </span>
-                <div
-                  className="row-actions actions"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => onRun(project)}
-                    disabled={busy}
-                  >
-                    <Play size={14} />
-                    Rodar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => onSelect(project)}
-                    disabled={busy}
-                  >
-                    Abrir
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-icon btn-danger"
-                    onClick={() => onDelete(project)}
-                    aria-label="Remover projeto"
-                    disabled={busy}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </motion.div>
-      )}
     </div>
   );
 }

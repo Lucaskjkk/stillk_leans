@@ -1,33 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Boxes,
-  Database,
-  FileText,
-  GitBranch,
-  Home,
-  Network,
+  ChevronDown,
+  FolderGit2,
+  Link2,
+  Plus,
   Settings,
+  Trash2,
 } from "lucide-react";
-import type { Profile, ViewId, Workspace } from "../lib/types";
+import type { Profile, Project, RemoteRepo, ViewId, Workspace } from "../lib/types";
 import { BrandLogo } from "./BrandLogo";
-
-const explore: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
-  { id: "home", label: "Projetos", icon: Home },
-  { id: "overview", label: "Overview", icon: Boxes },
-  { id: "graph", label: "Arquitetura", icon: Network },
-];
-
-const insights: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
-  { id: "docs", label: "Docs", icon: FileText },
-  { id: "impact", label: "Impacto", icon: GitBranch },
-  { id: "database", label: "Dados", icon: Database },
-];
+import { ProviderIcon } from "./ProviderIcons";
 
 type Props = {
   view: ViewId;
   onChange: (view: ViewId) => void;
   profile: Profile | null;
   workspace: Workspace;
+  projects: Project[];
+  selectedId: string | null;
+  onSelectProject: (project: Project) => void;
+  onAddProject: () => void;
+  onDeleteProject: (project: Project) => void;
+  remoteRepos?: RemoteRepo[];
+  onAddRemote?: () => void;
+  onRemoveRemote?: (repo: RemoteRepo) => void;
+  busy?: boolean;
 };
 
 function initials(name: string): string {
@@ -37,43 +34,30 @@ function initials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function NavGroup({
-  label,
-  items,
-  view,
-  onChange,
-}: {
-  label: string;
-  items: typeof explore;
-  view: ViewId;
-  onChange: (view: ViewId) => void;
-}) {
-  return (
-    <div>
-      <div className="nav-label">{label}</div>
-      <nav className="nav">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-btn${active ? " active" : ""}`}
-              onClick={() => onChange(item.id)}
-            >
-              <Icon size={15} className="nav-icon" />
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
-    </div>
-  );
+function shortPath(path: string): string {
+  const parts = path.split(/[/\\]/).filter(Boolean);
+  if (parts.length <= 2) return path;
+  return `…/${parts.slice(-2).join("/")}`;
 }
 
-export function Sidebar({ view, onChange, profile, workspace }: Props) {
+export function Sidebar({
+  view,
+  onChange,
+  profile,
+  workspace,
+  projects,
+  selectedId,
+  onSelectProject,
+  onAddProject,
+  onDeleteProject,
+  remoteRepos = [],
+  onAddRemote,
+  onRemoveRemote,
+  busy,
+}: Props) {
   const [open, setOpen] = useState(false);
+  const [collectionsOpen, setCollectionsOpen] = useState(true);
+  const [remotesOpen, setRemotesOpen] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const profileLabel = profile?.display_name?.trim() || "Sem nome";
 
@@ -89,23 +73,152 @@ export function Sidebar({ view, onChange, profile, workspace }: Props) {
 
   return (
     <aside className="sidebar">
-      <div className="brand">
+      <button
+        type="button"
+        className="sidebar-workspace"
+        onClick={() => onChange("home")}
+        title="Voltar ao workspace"
+      >
         <div className="brand-mark brand-mark-logo">
-          <BrandLogo variant="mark" size={32} />
+          <BrandLogo variant="mark" size={28} />
         </div>
-        <div className="brand-text">
-          <strong>Stillk Lens</strong>
-          <span>v0.1 · local-first</span>
+        <div className="sidebar-workspace-meta">
+          <strong title={workspace.name}>{workspace.name}</strong>
+          <span>Workspace</span>
+        </div>
+      </button>
+
+      <div className="sidebar-scroll">
+        <div className="sidebar-section">
+          <button
+            type="button"
+            className="sidebar-section-head"
+            onClick={() => setCollectionsOpen((v) => !v)}
+          >
+            <ChevronDown
+              size={14}
+              className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
+            />
+            <span>Collections</span>
+            <span className="sidebar-count">{projects.length}</span>
+          </button>
+
+          {collectionsOpen ? (
+            <div className="sidebar-collection">
+              {projects.length === 0 ? (
+                <p className="sidebar-empty">Nenhum repositório local</p>
+              ) : (
+                projects.map((project) => {
+                  const active = selectedId === project.id;
+                  return (
+                    <div
+                      key={project.id}
+                      className={`sidebar-item${active ? " active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="sidebar-item-main"
+                        onClick={() => onSelectProject(project)}
+                        title={project.root_path}
+                      >
+                        <FolderGit2 size={14} className="sidebar-item-icon" />
+                        <span className="sidebar-item-copy">
+                          <strong>{project.name}</strong>
+                          <span>{shortPath(project.root_path)}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="sidebar-item-action"
+                        aria-label={`Remover ${project.name}`}
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteProject(project);
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+
+              <button
+                type="button"
+                className="sidebar-add"
+                onClick={onAddProject}
+                disabled={busy}
+              >
+                <Plus size={14} />
+                Abrir pasta
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="sidebar-section">
+          <button
+            type="button"
+            className="sidebar-section-head"
+            onClick={() => setRemotesOpen((v) => !v)}
+          >
+            <ChevronDown
+              size={14}
+              className={`sidebar-chevron${remotesOpen ? "" : " collapsed"}`}
+            />
+            <span>Remotos</span>
+            <span className="sidebar-count">{remoteRepos.length}</span>
+          </button>
+
+          {remotesOpen ? (
+            <div className="sidebar-collection">
+              {remoteRepos.length === 0 ? (
+                <p className="sidebar-empty">Nenhum remoto conectado</p>
+              ) : (
+                remoteRepos.map((repo) => (
+                  <div key={repo.id} className="sidebar-item">
+                    <div className="sidebar-item-main static">
+                      <span className="sidebar-item-icon remote">
+                        <ProviderIcon provider={repo.provider} size={14} />
+                      </span>
+                      <span className="sidebar-item-copy">
+                        <strong>
+                          {repo.owner}/{repo.name}
+                        </strong>
+                        <span>{repo.provider}</span>
+                      </span>
+                    </div>
+                    {onRemoveRemote ? (
+                      <button
+                        type="button"
+                        className="sidebar-item-action"
+                        aria-label={`Remover ${repo.name}`}
+                        disabled={busy}
+                        onClick={() => onRemoveRemote(repo)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : null}
+                  </div>
+                ))
+              )}
+
+              {onAddRemote ? (
+                <button
+                  type="button"
+                  className="sidebar-add"
+                  onClick={onAddRemote}
+                  disabled={busy}
+                >
+                  <Link2 size={14} />
+                  Conectar remoto
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
-
-      <NavGroup label="Explore" items={explore} view={view} onChange={onChange} />
-      <NavGroup
-        label="Insights"
-        items={insights}
-        view={view}
-        onChange={onChange}
-      />
 
       <div className="account-footer" ref={rootRef}>
         {open ? (
