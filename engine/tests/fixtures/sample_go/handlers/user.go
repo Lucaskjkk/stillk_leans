@@ -14,6 +14,9 @@ type (
 	Greeter interface {
 		Greet() string
 	}
+	Mapper func(
+		price int,
+	) int
 )
 
 type Stack[T any] struct {

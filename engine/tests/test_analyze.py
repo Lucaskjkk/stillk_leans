@@ -31,6 +31,8 @@ def test_analyze_extracts_go_types_and_functions() -> None:
     assert "ID" in names
     assert "Amount" in names
     assert "Greeter" in names
+    assert "Mapper" in names
+    assert "price" not in names  # multiline type-group continuation
     assert "Stack" in names
 
     user = next(e for e in result["entities"] if e["name"] == "User" and e["kind"] == "class")

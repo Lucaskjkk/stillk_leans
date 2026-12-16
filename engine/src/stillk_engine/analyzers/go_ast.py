@@ -320,6 +320,63 @@ def _package_qname(module_path: str | None, rel_to_module: str, package: str) ->
     return parent.replace("/", ".")
 
 
+def _skip_ws(source: str, index: int) -> int:
+    """Skip spaces, tabs, and newlines (struct/interface `{` may be on the next line)."""
+    n = len(source)
+    while index < n and source[index] in " \t\r\n":
+        index += 1
+    return index
+
+
+def _find_opening_brace(source: str, index: int) -> int:
+    """Return index of `{` after optional whitespace, or -1."""
+    index = _skip_ws(source, index)
+    if index < len(source) and source[index] == "{":
+        return index
+    return -1
+
+
+def _consume_type_expr(content: str, start: int) -> int:
+    """Return end index of a (possibly multiline) type expression in a type group."""
+    i = start
+    n = len(content)
+    while i < n and content[i] in " \t":
+        i += 1
+    if i < n and content[i] == "=":
+        i += 1
+        while i < n and content[i] in " \t":
+            i += 1
+    depth_paren = depth_brack = depth_brace = 0
+    started = False
+    while i < n:
+        ch = content[i]
+        if ch in "\"'`":
+            i = _skip_string(content, i)
+            started = True
+            continue
+        if ch == "(":
+            depth_paren += 1
+            started = True
+        elif ch == ")":
+            depth_paren = max(0, depth_paren - 1)
+        elif ch == "[":
+            depth_brack += 1
+            started = True
+        elif ch == "]":
+            depth_brack = max(0, depth_brack - 1)
+        elif ch == "{":
+            depth_brace += 1
+            started = True
+        elif ch == "}":
+            depth_brace = max(0, depth_brace - 1)
+        elif ch == "\n" and started and depth_paren == depth_brack == depth_brace == 0:
+            return i
+        elif ch not in " \t\r\n":
+            started = True
+        i += 1
+    return n
+
+
 def _split_go_params(params: str) -> list[str]:
     """Split parameter list on top-level commas only."""
     parts: list[str] = []
@@ -472,12 +529,17 @@ def _extract_type_specs_from_block(
         rest = block_content[after:].lstrip()
         leading_ws = len(block_content[after:]) - len(rest)
         body_abs = block_content_start + after + leading_ws
-        if _STRUCT_OR_INTERFACE_RE.match(rest):
-            kind = "struct" if rest.startswith("struct") else "interface"
-            brace = body_abs + len(kind)
-            while brace < len(source) and source[brace] in " \t":
-                brace += 1
-            if brace < len(source) and source[brace] == "{":
+        go_kind = "defined"
+        check = rest
+        if check.startswith("="):
+            go_kind = "alias"
+            check = check[1:].lstrip()
+            body_abs = block_content_start + after + (len(block_content[after:]) - len(check))
+
+        if _STRUCT_OR_INTERFACE_RE.match(check):
+            kind = "struct" if check.startswith("struct") else "interface"
+            brace = _find_opening_brace(source, body_abs + len(kind))
+            if brace >= 0:
                 end_idx = _scan_matching_brace(source, brace)
                 end_line = _line_at(source, end_idx)
                 pos = end_idx - block_content_start + 1
@@ -494,20 +556,18 @@ def _extract_type_specs_from_block(
                 name=name,
                 start=_line_at(source, abs_start),
                 end=end_line,
-                go_kind=kind,
+                go_kind=kind if go_kind == "defined" else "alias",
+                underlying=check if go_kind == "alias" else None,
             )
             continue
 
-        # Alias / defined type until end of line (or `=` form).
-        line_end = block_content.find("\n", after)
-        if line_end < 0:
-            line_end = len(block_content)
-        underlying = block_content[after:line_end].strip()
+        # Alias / defined type — consume a balanced expression so multiline
+        # func types (and similar) do not leak continuation lines as fake types.
+        expr_end = _consume_type_expr(block_content, after)
+        underlying = block_content[after:expr_end].strip()
         if underlying.startswith("="):
             underlying = underlying[1:].strip()
             go_kind = "alias"
-        else:
-            go_kind = "defined"
         if underlying:
             _add_type_entity(
                 entities=entities,
@@ -518,11 +578,11 @@ def _extract_type_specs_from_block(
                 rel=rel,
                 name=name,
                 start=_line_at(source, abs_start),
-                end=_line_at(source, abs_start),
+                end=_line_at(source, block_content_start + max(after, expr_end - 1)),
                 go_kind=go_kind,
                 underlying=underlying,
             )
-        pos = line_end + 1
+        pos = expr_end + 1 if expr_end < len(block_content) else expr_end
 
 
 def analyze_go_file(
@@ -544,7 +604,11 @@ def analyze_go_file(
         module_path = module_path_for_file(root, path)
 
     if module_dir is not None:
-        rel_to_module = str(path.resolve().relative_to(module_dir)).replace("\\", "/")
+        try:
+            rel_to_module = str(path.resolve().relative_to(module_dir.resolve())).replace("\\", "/")
+        except ValueError:
+            # Symlink (or other) targets outside the module dir — fall back.
+            rel_to_module = rel
     else:
         rel_to_module = rel
 
@@ -641,13 +705,8 @@ def analyze_go_file(
         start = _line_at(source, match.start())
         # Scan the type body brace directly — do not reuse func signature
         # scanning, which skips struct/interface bodies.
-        brace = match.end()
-        while brace < len(source) and source[brace] in " \t":
-            brace += 1
-        if brace < len(source) and source[brace] == "{":
-            end = _line_at(source, _scan_matching_brace(source, brace))
-        else:
-            end = start
+        brace = _find_opening_brace(source, match.end())
+        end = _line_at(source, _scan_matching_brace(source, brace)) if brace >= 0 else start
         _add_type_entity(
             entities=entities,
             edges=edges,
@@ -679,10 +738,8 @@ def analyze_go_file(
         end_line = lineno
         if _STRUCT_OR_INTERFACE_RE.match(underlying):
             kind_word = "struct" if underlying.startswith("struct") else "interface"
-            brace = match.start("underlying") + len(kind_word)
-            while brace < len(source) and source[brace] in " \t":
-                brace += 1
-            if brace < len(source) and source[brace] == "{":
+            brace = _find_opening_brace(source, match.start("underlying") + len(kind_word))
+            if brace >= 0:
                 end_line = _line_at(source, _scan_matching_brace(source, brace))
         _add_type_entity(
             entities=entities,
