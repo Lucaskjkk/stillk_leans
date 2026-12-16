@@ -3269,6 +3269,138 @@ a {
   margin: 0;
 }
 
+.impact-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.impact-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.impact-search {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--input);
+  padding: 0 0.75rem;
+}
+
+.impact-search svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.impact-search input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0;
+}
+
+.impact-search input:focus {
+  box-shadow: none;
+}
+
+.impact-symbols {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 240px;
+  overflow: auto;
+  min-width: 0;
+  padding-right: 0.15rem;
+}
+
+.impact-symbol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.impact-symbol:hover,
+.impact-symbol.active {
+  background: rgba(57, 230, 126, 0.08);
+  border-color: rgba(57, 230, 126, 0.28);
+}
+
+.impact-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.impact-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.7rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0d0d0d;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.impact-kind strong {
+  font-size: 0.86rem;
+}
+
+.impact-kind span {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.impact-kind.active {
+  border-color: rgba(57, 230, 126, 0.45);
+  background: rgba(57, 230, 126, 0.08);
+}
+
+.impact-result {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.impact-result h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.impact-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.impact-history-item {
+  width: 100%;
+  color: inherit;
+  text-align: left;
+}
+
 .docs-placeholder {
   display: flex;
   flex-direction: column;
@@ -3376,6 +3508,9 @@ a {
   }
   .docs-count {
     margin: 0;
+  }
+  .impact-kinds {
+    grid-template-columns: 1fr;
   }
   .project-table-head,
   .project-row {

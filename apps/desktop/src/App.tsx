@@ -706,10 +706,12 @@ function App() {
                 {workspaceFocused && view === "impact" ? (
                   <ImpactView
                     project={project}
+                    analysis={analysis}
                     report={impact}
                     history={impactHistory}
                     busy={busy}
                     onRun={onImpact}
+                    onRecall={setImpact}
                     error={error}
                   />
                 ) : null}
