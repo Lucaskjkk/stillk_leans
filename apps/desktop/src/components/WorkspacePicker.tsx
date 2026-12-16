@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import type { Workspace } from "../lib/types";
@@ -15,11 +15,20 @@ export function WorkspacePicker({
   workspaces,
   onSelect,
   onCreate,
-  busy,
+  busy = false,
 }: Props) {
   const [creating, setCreating] = useState(false);
   const [locking, setLocking] = useState(false);
+  const wasBusy = useRef(false);
   const blocked = busy || locking;
+
+  // Unlock after a failed create/switch: picker stays mounted and busy clears.
+  useEffect(() => {
+    if (wasBusy.current && !busy) {
+      setLocking(false);
+    }
+    wasBusy.current = busy;
+  }, [busy]);
 
   return (
     <>
