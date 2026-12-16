@@ -189,6 +189,35 @@ fn toplevel_decl_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^(func|type|var|const|import|package)\b").unwrap())
 }
 
+fn next_char_boundary(s: &str, mut i: usize) -> usize {
+    if i >= s.len() {
+        return s.len();
+    }
+    i += 1;
+    while i < s.len() && !s.is_char_boundary(i) {
+        i += 1;
+    }
+    i
+}
+
+fn is_type_keyword_at(source: &str, pos: usize) -> Option<&'static str> {
+    if !source.is_char_boundary(pos) {
+        return None;
+    }
+    for kw in ["interface", "struct"] {
+        if source[pos..].starts_with(kw) {
+            let after = pos + kw.len();
+            let ok_boundary = after >= source.len()
+                || (!source.as_bytes()[after].is_ascii_alphanumeric()
+                    && source.as_bytes()[after] != b'_');
+            if ok_boundary {
+                return Some(kw);
+            }
+        }
+    }
+    None
+}
+
 /// Find the opening `{` of a func body after the parameter list, skipping
 /// result types such as `*User`, `map[string]int`, or `interface{}`.
 fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
@@ -201,13 +230,17 @@ fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
         if pos >= n {
             return None;
         }
+        if !source.is_char_boundary(pos) {
+            pos = next_char_boundary(source, pos);
+            continue;
+        }
         let ch = bytes[pos] as char;
         if ch == '\n' {
             let mut j = pos + 1;
             while j < n && matches!(bytes[j] as char, ' ' | '\t') {
                 j += 1;
             }
-            if j < n && toplevel_decl_re().is_match(&source[j..]) {
+            if j < n && source.is_char_boundary(j) && toplevel_decl_re().is_match(&source[j..]) {
                 return None;
             }
             pos = j;
@@ -231,17 +264,12 @@ fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
                         pos += 2;
                         break;
                     }
-                    pos += 1;
+                    pos = next_char_boundary(source, pos);
                 }
                 continue;
             }
         }
-        if source[pos..].starts_with("interface") || source[pos..].starts_with("struct") {
-            let keyword = if source[pos..].starts_with("interface") {
-                "interface"
-            } else {
-                "struct"
-            };
+        if let Some(keyword) = is_type_keyword_at(source, pos) {
             pos += keyword.len();
             while pos < n && matches!(bytes[pos] as char, ' ' | '\t') {
                 pos += 1;
@@ -249,7 +277,7 @@ fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
             if pos < n && bytes[pos] as char == '{' {
                 pos = balanced_close(source, pos, '{', '}')
                     .map(|i| i + 1)
-                    .unwrap_or(pos + 1);
+                    .unwrap_or_else(|| next_char_boundary(source, pos));
             }
             continue;
         }
@@ -260,15 +288,19 @@ fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
             let quote = ch;
             pos += 1;
             while pos < n {
+                if !source.is_char_boundary(pos) {
+                    pos = next_char_boundary(source, pos);
+                    continue;
+                }
                 if bytes[pos] as char == '\\' {
-                    pos += 2;
+                    pos = next_char_boundary(source, pos);
                     continue;
                 }
                 if bytes[pos] as char == quote {
                     pos += 1;
                     break;
                 }
-                pos += 1;
+                pos = next_char_boundary(source, pos);
             }
             continue;
         }
@@ -279,7 +311,7 @@ fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
                 .unwrap_or(n);
             continue;
         }
-        pos += 1;
+        pos = next_char_boundary(source, pos);
     }
     None
 }
@@ -531,14 +563,18 @@ fn extract_type_specs_from_block(
     let content = &source[block_content_start..block_close];
     let mut pos = 0usize;
     while pos < content.len() {
+        if !content.is_char_boundary(pos) {
+            pos = next_char_boundary(content, pos);
+            continue;
+        }
         let slice = &content[pos..];
         let Some(caps) = type_spec_start_re().captures(slice) else {
-            pos += 1;
+            pos = next_char_boundary(content, pos);
             continue;
         };
         let full = caps.get(0).unwrap();
         if full.start() != 0 {
-            pos += 1;
+            pos = next_char_boundary(content, pos);
             continue;
         }
         let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");

@@ -223,7 +223,8 @@ pub fn analyze_python_file(
 
     // indent, full qname, id, start_line, end_line (inclusive)
     let mut class_ranges: Vec<(usize, String, String, u32, u32)> = Vec::new();
-    let mut class_stack: Vec<(usize, String)> = Vec::new();
+    // indent, name, end_line — pop when the enclosing class has ended
+    let mut class_stack: Vec<(usize, String, u32)> = Vec::new();
     for caps in class_re().captures_iter(&source) {
         let indent = caps.name("indent").map(|m| m.as_str()).unwrap_or("");
         let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
@@ -235,12 +236,23 @@ pub fn analyze_python_file(
             .collect();
         let lineno = line_at(&source, caps.get(0).map(|m| m.start()).unwrap_or(0));
         let indent_len = indent.chars().count();
-        while class_stack.last().is_some_and(|(ci, _)| *ci >= indent_len) {
+        let colon = caps.get(0).map(|m| m.end()).unwrap_or(0);
+        // Start the body range after the header's colon line so a multiline
+        // `class Foo(\n  Bar,\n):` does not end at the closing `):`.
+        let header_end_line = line_at(&source, colon.saturating_sub(1));
+        let end_line = block_end_line(&source, header_end_line, indent_len);
+        while class_stack.last().is_some_and(|(_, _, end)| lineno > *end) {
+            class_stack.pop();
+        }
+        while class_stack
+            .last()
+            .is_some_and(|(ci, _, _)| *ci >= indent_len)
+        {
             class_stack.pop();
         }
         let nested: Vec<&str> = class_stack
             .iter()
-            .map(|(_, n)| n.as_str())
+            .map(|(_, n, _)| n.as_str())
             .chain(std::iter::once(name))
             .collect();
         let qname = format!("{module_qname}.{}", nested.join("."));
@@ -249,7 +261,6 @@ pub fn analyze_python_file(
             .iter()
             .any(|b| b.ends_with("Model") || b == "models.Model");
         let kind = if is_django { "django_model" } else { "class" };
-        let colon = caps.get(0).map(|m| m.end()).unwrap_or(0);
         let docstring = extract_docstring(&source, colon).unwrap_or_default();
         let mut pairs = vec![
             ("bases", json!(bases)),
@@ -258,7 +269,6 @@ pub fn analyze_python_file(
         if !docstring.is_empty() {
             pairs.push(("docstring", json!(docstring)));
         }
-        let end_line = block_end_line(&source, lineno, indent_len);
         entities.push(ExtractedEntity {
             id: class_id.clone(),
             kind: kind.into(),
@@ -278,7 +288,7 @@ pub fn analyze_python_file(
             payload: Default::default(),
         });
         class_ranges.push((indent_len, qname, class_id, lineno, end_line));
-        class_stack.push((indent_len, name.to_string()));
+        class_stack.push((indent_len, name.to_string(), end_line));
     }
 
     for caps in def_head_re().captures_iter(&source) {
@@ -443,14 +453,25 @@ fn split_python_params(params: &str) -> Vec<String> {
 fn body_slice(source: &str, start: usize, parent_indent: usize) -> &str {
     let rest = &source[start.min(source.len())..];
     let mut offset = 0usize;
+    let mut first = true;
     for line in rest.split_inclusive('\n') {
+        if first {
+            // Remainder of the def line after ':' — keep it, but do not treat
+            // its leading spaces as a dedent of the function body.
+            first = false;
+            offset += line.len();
+            continue;
+        }
         let trimmed = line.trim_start_matches([' ', '\t']);
-        if !trimmed.is_empty() && trimmed != "\n" {
-            let indent = line.len() - trimmed.len();
-            // End the body at any same-or-lower indent statement (not only def/class).
-            if indent <= parent_indent {
-                return &rest[..offset];
-            }
+        let content = trimmed.trim_end_matches(['\r', '\n']);
+        if content.is_empty() || content.starts_with('#') {
+            offset += line.len();
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        // End the body at any same-or-lower indent statement.
+        if indent <= parent_indent {
+            return &rest[..offset];
         }
         offset += line.len();
     }
