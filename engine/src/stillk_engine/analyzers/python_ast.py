@@ -3,43 +3,14 @@
 from __future__ import annotations
 
 import ast
-import hashlib
-from dataclasses import dataclass, field
 from pathlib import Path
 
-
-@dataclass
-class ExtractedEntity:
-    id: str
-    kind: str
-    name: str
-    qualified_name: str
-    file_path: str
-    line_start: int
-    line_end: int
-    language: str = "python"
-    payload: dict[str, object] = field(default_factory=dict)
-
-
-@dataclass
-class ExtractedEdge:
-    id: str
-    from_id: str
-    to_id: str
-    edge_type: str
-    payload: dict[str, object] = field(default_factory=dict)
-
-
-def _eid(*parts: object) -> str:
-    raw = "|".join(str(p) for p in parts)
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
-
-
-def _rel(root: Path, path: Path) -> str:
-    try:
-        return str(path.resolve().relative_to(root.resolve())).replace("\\", "/")
-    except ValueError:
-        return str(path)
+from stillk_engine.analyzers.models import (
+    ExtractedEdge,
+    ExtractedEntity,
+    entity_id as _eid,
+    relative_path as _rel,
+)
 
 
 def analyze_python_file(

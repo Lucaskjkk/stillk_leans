@@ -5,10 +5,14 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from stillk_engine.analyzers.python_ast import ExtractedEntity, analyze_python_file
-from stillk_engine.core.fs import detect_languages, ensure_within_root, iter_source_files
+from stillk_engine.analyzers.go_ast import analyze_go_file, analyze_go_mod_deps
+from stillk_engine.analyzers.models import ExtractedEntity
+from stillk_engine.analyzers.python_ast import analyze_python_file
+from stillk_engine.core.fs import LANGUAGE_BY_SUFFIX, detect_languages, ensure_within_root, iter_source_files
 from stillk_engine.documentation.structural import document_entity
 from stillk_engine.graph.builder import build_graph
+
+DOCUMENT_KINDS = {"function", "method", "class", "django_model", "module"}
 
 
 def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -> dict[str, object]:
@@ -22,14 +26,29 @@ def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -
     seen_ids: set[str] = set()
 
     exclude = {p.replace("\\", "/") for p in (exclude_paths or [])}
+    go_mod_entities, go_mod_edges, module_path = analyze_go_mod_deps(root)
+    for entity in go_mod_entities:
+        if entity.id in seen_ids:
+            continue
+        seen_ids.add(entity.id)
+        entities.append(entity)
+    edges.extend(go_mod_edges)
 
     for path in iter_source_files(root):
         rel = str(path.resolve().relative_to(root)).replace("\\", "/")
         if any(rel == ex or rel.startswith(ex.rstrip("/") + "/") for ex in exclude):
             continue
-        if path.suffix.lower() != ".py":
+        suffix = path.suffix.lower()
+        lang = LANGUAGE_BY_SUFFIX.get(suffix)
+        if lang == "python":
+            file_entities, file_edges = analyze_python_file(root, path)
+        elif lang == "go":
+            file_entities, file_edges = analyze_go_file(
+                root, path, module_path=module_path
+            )
+        else:
+            # Detected for language counts; analyzers land language-by-language.
             continue
-        file_entities, file_edges = analyze_python_file(root, path)
         for entity in file_entities:
             if entity.id in seen_ids:
                 continue
@@ -43,17 +62,29 @@ def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -
     for edge in edges:
         if edge.edge_type == "imports":
             name = str(edge.payload.get("name") or "")
-            # try exact / prefix module match
+            # try exact / prefix module match (Python dotted or Go module paths)
             target = by_qname.get(name) or by_qname.get(name.rsplit(".", 1)[0])
+            if not target and "/" in name:
+                target = by_qname.get(name) or next(
+                    (
+                        e
+                        for e in entities
+                        if e.kind == "module"
+                        and (
+                            e.qualified_name == name
+                            or e.qualified_name.endswith("/" + name.rsplit("/", 1)[-1])
+                            or name.startswith(e.qualified_name + "/")
+                        )
+                    ),
+                    None,
+                )
             if target:
                 edge.to_id = target.id
                 edge.payload["external"] = False
         resolved_edges.append(edge)
 
     documents = [
-        document_entity(e)
-        for e in entities
-        if e.kind in {"function", "method", "class", "django_model", "module"}
+        document_entity(e) for e in entities if e.kind in DOCUMENT_KINDS
     ]
     graph = build_graph(entities, resolved_edges)
     run_id = str(uuid.uuid4())

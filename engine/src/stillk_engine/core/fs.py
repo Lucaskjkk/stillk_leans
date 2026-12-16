@@ -10,6 +10,7 @@ from stillk_engine.core.deny import is_denied_dir, is_denied_file
 LANGUAGE_BY_SUFFIX = {
     ".py": "python",
     ".pyi": "python",
+    ".go": "go",
     ".js": "javascript",
     ".jsx": "javascript",
     ".ts": "typescript",

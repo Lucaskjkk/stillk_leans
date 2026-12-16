@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from stillk_engine.analyzers.python_ast import ExtractedEntity
+from stillk_engine.analyzers.models import ExtractedEntity
 
 
 def document_entity(entity: ExtractedEntity) -> dict[str, object]:

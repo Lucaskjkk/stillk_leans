@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from stillk_engine.analyzers.python_ast import ExtractedEdge, ExtractedEntity
+from stillk_engine.analyzers.models import ExtractedEdge, ExtractedEntity
 
 LAYER_BY_KIND = {
     "module": "code",
