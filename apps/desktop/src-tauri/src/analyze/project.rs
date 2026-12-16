@@ -4,6 +4,7 @@ use super::docs::{document_entity, should_document};
 use super::fs::{detect_languages, iter_source_files, language_by_suffix};
 use super::go::{analyze_go_file, analyze_go_mod_deps};
 use super::graph::build_graph;
+use super::javascript::{analyze_js_ts_file, analyze_package_json};
 use super::models::{ensure_within_root, ExtractedEdge, ExtractedEntity};
 use super::python::analyze_python_file;
 use serde_json::{json, Map, Value};
@@ -36,6 +37,14 @@ pub fn analyze_project(
     }
     edges.extend(go_mod_edges);
 
+    let (pkg_entities, pkg_edges) = analyze_package_json(&root);
+    for entity in pkg_entities {
+        if seen_ids.insert(entity.id.clone()) {
+            entities.push(entity);
+        }
+    }
+    edges.extend(pkg_edges);
+
     for path in iter_source_files(&root, 5000) {
         let rel = path
             .strip_prefix(&root)
@@ -58,6 +67,7 @@ pub fn analyze_project(
             Some("python") if suffix == "pyi" => continue,
             Some("python") => analyze_python_file(&root, &path)?,
             Some("go") => analyze_go_file(&root, &path, None)?,
+            Some("javascript") | Some("typescript") => analyze_js_ts_file(&root, &path)?,
             _ => continue,
         };
         for entity in file_entities {
@@ -162,11 +172,15 @@ fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
         };
         let source = entities.iter().find(|e| e.id == edge.from_id);
         let source_lang = source.map(|s| s.language.as_str());
+        let js_family = matches!(source_lang, Some("javascript") | Some("typescript"));
         let candidates: Vec<&ExtractedEntity> = modules
             .iter()
             .copied()
             .filter(|m| {
-                Some(m.language.as_str()) == source_lang
+                let same_lang = Some(m.language.as_str()) == source_lang;
+                let js_compat =
+                    js_family && matches!(m.language.as_str(), "javascript" | "typescript");
+                (same_lang || js_compat)
                     && m.payload.get("manifest").and_then(|v| v.as_bool()) != Some(true)
             })
             .collect();
@@ -182,9 +196,92 @@ fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
                     .copied();
             }
         }
+        if target.is_none() && js_family {
+            if let Some(src) = source {
+                target = resolve_js_import(name, src, &candidates);
+            }
+        }
         if let Some(t) = target {
             edge.to_id = t.id.clone();
             edge.payload.insert("external".into(), json!(false));
         }
     }
+}
+
+fn resolve_js_import<'a>(
+    name: &str,
+    source: &ExtractedEntity,
+    candidates: &[&'a ExtractedEntity],
+) -> Option<&'a ExtractedEntity> {
+    // Bare / package imports stay external unless qname matches exactly.
+    if !name.starts_with('.') && !name.starts_with('/') {
+        return candidates
+            .iter()
+            .find(|m| m.qualified_name == name)
+            .copied();
+    }
+    let src_dir = std::path::Path::new(&source.file_path)
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default();
+    let joined = if name.starts_with('/') {
+        std::path::PathBuf::from(name.trim_start_matches('/'))
+    } else {
+        src_dir.join(name)
+    };
+    let norm = joined
+        .components()
+        .fold(std::path::PathBuf::new(), |mut acc, c| {
+            match c {
+                std::path::Component::ParentDir => {
+                    acc.pop();
+                }
+                std::path::Component::CurDir => {}
+                other => acc.push(other),
+            }
+            acc
+        })
+        .to_string_lossy()
+        .replace('\\', "/");
+    let suffixes = [
+        "",
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        "/index",
+        "/index.ts",
+        "/index.tsx",
+        "/index.mts",
+        "/index.cts",
+        "/index.js",
+        "/index.jsx",
+        "/index.mjs",
+        "/index.cjs",
+    ];
+    for suffix in suffixes {
+        let candidate = format!("{norm}{suffix}");
+        let mut q = candidate.clone();
+        for ext in [".tsx", ".mts", ".cts", ".ts", ".jsx", ".mjs", ".cjs", ".js"] {
+            if let Some(stripped) = q.strip_suffix(ext) {
+                q = stripped.to_string();
+                break;
+            }
+        }
+        if let Some(stripped) = q.strip_suffix("/index") {
+            q = stripped.to_string();
+        }
+        let q = q.replace('/', ".");
+        if let Some(m) = candidates
+            .iter()
+            .find(|m| m.qualified_name == q || m.file_path == candidate)
+        {
+            return Some(*m);
+        }
+    }
+    None
 }
