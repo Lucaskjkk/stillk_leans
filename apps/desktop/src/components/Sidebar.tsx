@@ -91,7 +91,7 @@ export function Sidebar({ view, onChange, profile, workspace }: Props) {
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark brand-mark-logo">
-          <BrandLogo size={32} />
+          <BrandLogo variant="mark" size={32} />
         </div>
         <div className="brand-text">
           <strong>Stillk Lens</strong>
