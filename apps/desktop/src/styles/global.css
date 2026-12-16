@@ -379,6 +379,113 @@ a {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.workspace-tabstrip {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0.35rem 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+  background: rgba(12, 12, 12, 0.88);
+}
+
+.workspace-tabstrip-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.18rem;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  padding-right: 0.5rem;
+}
+
+.workspace-chrome-tab {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  max-width: 200px;
+  min-width: 108px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted-foreground);
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.workspace-chrome-tab:hover:not(.active) {
+  z-index: 1;
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.workspace-chrome-tab.active {
+  z-index: 2;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--panel) 90%, #1a1a1a);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 rgba(57, 230, 126, 0.22);
+}
+
+.workspace-chrome-tab-main {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  padding: 0 0.2rem 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.workspace-chrome-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-chrome-tab-close {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  margin: 0 0.25rem 0 0.05rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  opacity: 0.7;
+  pointer-events: auto;
+}
+
+.workspace-chrome-tab:hover .workspace-chrome-tab-close,
+.workspace-chrome-tab.active .workspace-chrome-tab-close {
+  opacity: 1;
+}
+
+.workspace-chrome-tab-close:hover:not(:disabled) {
+  color: var(--foreground);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.workspace-chrome-tab-main:disabled,
+.workspace-chrome-tab-close:disabled {
+  cursor: default;
+}
+
 .sidebar-scroll {
   flex: 1;
   min-height: 0;

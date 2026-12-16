@@ -5,6 +5,7 @@ import { Ambient } from "./components/Ambient";
 import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
+import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
 import { WelcomeView } from "./views/WelcomeView";
 import { LoginView } from "./views/LoginView";
@@ -92,6 +93,7 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [openWorkspaceIds, setOpenWorkspaceIds] = useState<string[]>([]);
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -121,6 +123,7 @@ function App() {
         setRemoteRepos(boot.pendingRepos);
         setWorkspace(boot.workspace);
         setWorkspaces(boot.workspaces ?? []);
+        setOpenWorkspaceIds(boot.workspace ? [boot.workspace.id] : []);
         setProfile(boot.profile);
         setProjects(boot.projects);
         setOnboarding((boot.onboarding as OnboardingStep) || "welcome");
@@ -300,6 +303,7 @@ function App() {
       const me = await getProfile();
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
+      setOpenWorkspaceIds([ws.id]);
       setProfile(me);
       setOnboarding("ready");
       setView("home");
@@ -311,8 +315,16 @@ function App() {
     }
   };
 
+  const openWorkspaceTab = (id: string) => {
+    setOpenWorkspaceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
   const switchWorkspace = async (next: Workspace) => {
-    if (workspace?.id === next.id) return;
+    openWorkspaceTab(next.id);
+    if (workspace?.id === next.id) {
+      setView("home");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -323,12 +335,30 @@ function App() {
       setAnalysis(null);
       setImpact(null);
       setImpactHistory([]);
+      setForceRemoteForm(false);
       setView("home");
       await refreshProjects();
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const closeWorkspaceTab = (target: Workspace) => {
+    const index = openWorkspaceIds.indexOf(target.id);
+    if (index < 0) return;
+    const nextIds = openWorkspaceIds.filter((id) => id !== target.id);
+    const closingActive = workspace?.id === target.id;
+    const fallbackId = closingActive
+      ? (nextIds[Math.max(0, index - 1)] ?? nextIds[0] ?? null)
+      : null;
+    const fallback = fallbackId
+      ? workspaces.find((item) => item.id === fallbackId) ?? null
+      : null;
+    setOpenWorkspaceIds(nextIds);
+    if (fallback) {
+      void switchWorkspace(fallback);
     }
   };
 
@@ -342,10 +372,14 @@ function App() {
       });
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
+      setOpenWorkspaceIds((prev) =>
+        prev.includes(ws.id) ? prev : [...prev, ws.id],
+      );
       setProject(null);
       setAnalysis(null);
       setImpact(null);
       setImpactHistory([]);
+      setForceRemoteForm(false);
       setView("home");
       await refreshProjects();
     } catch (e) {
@@ -371,12 +405,14 @@ function App() {
     if (!workspace) return;
     const ws = await addWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
+    setWorkspaces(await listWorkspaces());
   };
 
   const onRemoveMember = async (email: string) => {
     if (!workspace) return;
     const ws = await removeWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
+    setWorkspaces(await listWorkspaces());
   };
 
   if (bootstrapping) {
@@ -487,6 +523,10 @@ function App() {
     await savePendingRepos(next);
   };
 
+  const openWorkspaces = openWorkspaceIds
+    .map((id) => workspaces.find((item) => item.id === id))
+    .filter((item): item is Workspace => Boolean(item));
+
   return (
     <div className="app-root">
       <Ambient />
@@ -519,6 +559,13 @@ function App() {
           busy={busy}
         />
         <div className="main">
+          <WorkspaceTabs
+            activeId={workspace.id}
+            openWorkspaces={openWorkspaces}
+            onSelect={switchWorkspace}
+            onClose={closeWorkspaceTab}
+            busy={busy}
+          />
           {showWorkbench && project ? (
             <WorkbenchTabs
               view={view}
@@ -532,14 +579,13 @@ function App() {
                 <h1>{titles[view].title}</h1>
                 <p>{titles[view].subtitle}</p>
               </div>
-              <span className="badge accent">{workspace.name}</span>
             </header>
           )}
           <main className="content">
             <AnimatePresence mode="wait">
               <motion.div
                 className="view-frame"
-                key={view}
+                key={`${workspace.id}:${view}`}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
