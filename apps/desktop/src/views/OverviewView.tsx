@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ArrowRight,
-  GitBranch,
-  Network,
-  Play,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Play, RefreshCw } from "lucide-react";
 import { DependencyGraph } from "../components/DependencyGraph";
 import {
   kindLabel,
@@ -148,10 +141,7 @@ export function OverviewView({
           <section className="panel interconnect-panel">
             <div className="panel-header">
               <div>
-                <h3 style={{ margin: 0 }}>
-                  <Sparkles size={15} style={{ marginRight: 6 }} />
-                  O que tem no projeto
-                </h3>
+                <h3 style={{ margin: 0 }}>O que tem no projeto</h3>
                 <p className="muted">Tipos detectados pela análise</p>
               </div>
             </div>
@@ -170,10 +160,7 @@ export function OverviewView({
           <section className="panel interconnect-panel">
             <div className="panel-header">
               <div>
-                <h3 style={{ margin: 0 }}>
-                  <Network size={15} style={{ marginRight: 6 }} />
-                  Hubs (mais ligados)
-                </h3>
+                <h3 style={{ margin: 0 }}>Hubs (mais ligados)</h3>
                 <p className="muted">Nós com mais conexões</p>
               </div>
             </div>
@@ -195,10 +182,7 @@ export function OverviewView({
           <section className="panel interconnect-panel interconnect-wide">
             <div className="panel-header">
               <div>
-                <h3 style={{ margin: 0 }}>
-                  <GitBranch size={15} style={{ marginRight: 6 }} />
-                  Interligado
-                </h3>
+                <h3 style={{ margin: 0 }}>Interligado</h3>
                 <p className="muted">Imports e relações entre entidades</p>
               </div>
               {onNavigate ? (
