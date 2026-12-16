@@ -550,9 +550,11 @@ def _extract_type_specs_from_block(
                 end_idx = _scan_matching_brace(source, brace)
                 end_line = _line_at(source, end_idx)
                 pos = end_idx - block_content_start + 1
+                underlying = source[body_abs : end_idx + 1].strip()
             else:
                 end_line = _line_at(source, abs_start)
                 pos = after + leading_ws + len(kind)
+                underlying = kind
             _add_type_entity(
                 entities=entities,
                 edges=edges,
@@ -564,7 +566,7 @@ def _extract_type_specs_from_block(
                 start=_line_at(source, abs_start),
                 end=end_line,
                 go_kind=kind if go_kind == "defined" else "alias",
-                underlying=check if go_kind == "alias" else None,
+                underlying=underlying if go_kind == "alias" else None,
             )
             continue
 
@@ -613,11 +615,19 @@ def analyze_go_file(
         module_path = module_path_for_file(root, path)
 
     if module_dir is not None:
+        # Use the lexical tree location (symlink path), not the resolved target,
+        # so package import paths match where the file appears in the module.
         try:
-            rel_to_module = str(path.resolve().relative_to(module_dir.resolve())).replace("\\", "/")
+            rel_to_module = str(path.absolute().relative_to(module_dir.absolute())).replace(
+                "\\", "/"
+            )
         except ValueError:
-            # Symlink (or other) targets outside the module dir — fall back.
-            rel_to_module = rel
+            try:
+                rel_to_module = str(path.resolve().relative_to(module_dir.resolve())).replace(
+                    "\\", "/"
+                )
+            except ValueError:
+                rel_to_module = Path(rel).name
     else:
         rel_to_module = rel
 
