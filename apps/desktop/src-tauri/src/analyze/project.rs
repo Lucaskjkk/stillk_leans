@@ -172,11 +172,15 @@ fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
         };
         let source = entities.iter().find(|e| e.id == edge.from_id);
         let source_lang = source.map(|s| s.language.as_str());
+        let js_family = matches!(source_lang, Some("javascript") | Some("typescript"));
         let candidates: Vec<&ExtractedEntity> = modules
             .iter()
             .copied()
             .filter(|m| {
-                Some(m.language.as_str()) == source_lang
+                let same_lang = Some(m.language.as_str()) == source_lang;
+                let js_compat =
+                    js_family && matches!(m.language.as_str(), "javascript" | "typescript");
+                (same_lang || js_compat)
                     && m.payload.get("manifest").and_then(|v| v.as_bool()) != Some(true)
             })
             .collect();
@@ -192,7 +196,7 @@ fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {
                     .copied();
             }
         }
-        if target.is_none() && matches!(source_lang, Some("javascript") | Some("typescript")) {
+        if target.is_none() && js_family {
             if let Some(src) = source {
                 target = resolve_js_import(name, src, &candidates);
             }
@@ -243,23 +247,35 @@ fn resolve_js_import<'a>(
         "",
         ".ts",
         ".tsx",
+        ".mts",
+        ".cts",
         ".js",
         ".jsx",
+        ".mjs",
+        ".cjs",
         "/index",
         "/index.ts",
         "/index.tsx",
+        "/index.mts",
+        "/index.cts",
         "/index.js",
         "/index.jsx",
+        "/index.mjs",
+        "/index.cjs",
     ];
     for suffix in suffixes {
         let candidate = format!("{norm}{suffix}");
-        let q = candidate
-            .trim_end_matches(".tsx")
-            .trim_end_matches(".ts")
-            .trim_end_matches(".jsx")
-            .trim_end_matches(".js")
-            .trim_end_matches("/index")
-            .replace('/', ".");
+        let mut q = candidate.clone();
+        for ext in [".tsx", ".mts", ".cts", ".ts", ".jsx", ".mjs", ".cjs", ".js"] {
+            if let Some(stripped) = q.strip_suffix(ext) {
+                q = stripped.to_string();
+                break;
+            }
+        }
+        if let Some(stripped) = q.strip_suffix("/index") {
+            q = stripped.to_string();
+        }
+        let q = q.replace('/', ".");
         if let Some(m) = candidates
             .iter()
             .find(|m| m.qualified_name == q || m.file_path == candidate)
