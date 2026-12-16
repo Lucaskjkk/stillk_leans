@@ -5,6 +5,7 @@ import { Ambient } from "./components/Ambient";
 import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
+import { WorkspacePicker } from "./components/WorkspacePicker";
 import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
 import { WelcomeView } from "./views/WelcomeView";
@@ -605,7 +606,7 @@ function App() {
                 <p>
                   {workspaceFocused || view === "settings"
                     ? titles[view].subtitle
-                    : "Selecione um workspace na sidebar para começar"}
+                    : "Selecione um workspace disponível para continuar"}
                 </p>
               </div>
             </header>
@@ -627,14 +628,12 @@ function App() {
                 transition={{ duration: 0.22 }}
               >
                 {!workspaceFocused && view !== "settings" ? (
-                  <div className="workspace-unselected">
-                    <p className="workspace-unselected-kicker">Workspace</p>
-                    <h2>Nenhum workspace selecionado</h2>
-                    <p>
-                      Abra o menu no topo da sidebar e escolha um workspace
-                      para ver projetos e começar.
-                    </p>
-                  </div>
+                  <WorkspacePicker
+                    workspaces={workspaces}
+                    onSelect={switchWorkspace}
+                    onCreate={addWorkspaceFromSidebar}
+                    busy={busy}
+                  />
                 ) : null}
                 {workspaceFocused && view === "home" ? (
                   <HomeView
