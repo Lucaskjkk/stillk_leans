@@ -5,6 +5,8 @@ type Props = {
   suggestedTitle: string;
   heading?: string;
   description?: string;
+  fieldLabel?: string;
+  placeholder?: string;
   confirmLabel?: string;
   busy?: boolean;
   onConfirm: (title: string) => void;
@@ -16,6 +18,8 @@ export function ProjectTitleDialog({
   suggestedTitle,
   heading = "Título do projeto",
   description = "Você pode manter o nome sugerido ou editar para o título principal.",
+  fieldLabel = "Título",
+  placeholder,
   confirmLabel = "Adicionar",
   busy,
   onConfirm,
@@ -64,7 +68,7 @@ export function ProjectTitleDialog({
         <h3 id="project-title-heading">{heading}</h3>
         <p id="project-title-desc">{description}</p>
         <label className="field" style={{ marginTop: "1rem" }}>
-          <span>Título</span>
+          <span>{fieldLabel}</span>
           <input
             ref={inputRef}
             value={title}
@@ -75,7 +79,9 @@ export function ProjectTitleDialog({
                 onConfirm(trimmed);
               }
             }}
-            placeholder={suggestedTitle || "Nome do projeto"}
+            placeholder={
+              placeholder || suggestedTitle || "Nome do projeto"
+            }
             disabled={busy}
           />
         </label>

@@ -28,9 +28,11 @@ import {
   getProfile,
   listImpactReports,
   listProjects,
+  listWorkspaces,
   removeWorkspaceMember,
   runImpact,
   savePendingRepos,
+  setActiveWorkspace,
   updateProfile,
   updateProjectSettings,
   updateWorkspace,
@@ -89,6 +91,7 @@ function App() {
   remoteReposRef.current = remoteRepos;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -117,6 +120,7 @@ function App() {
         setAuth(boot.auth);
         setRemoteRepos(boot.pendingRepos);
         setWorkspace(boot.workspace);
+        setWorkspaces(boot.workspaces ?? []);
         setProfile(boot.profile);
         setProjects(boot.projects);
         setOnboarding((boot.onboarding as OnboardingStep) || "welcome");
@@ -295,8 +299,53 @@ function App() {
       });
       const me = await getProfile();
       setWorkspace(ws);
+      setWorkspaces(await listWorkspaces());
       setProfile(me);
       setOnboarding("ready");
+      setView("home");
+      await refreshProjects();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchWorkspace = async (next: Workspace) => {
+    if (workspace?.id === next.id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const ws = await setActiveWorkspace(next.id);
+      setWorkspace(ws);
+      setWorkspaces(await listWorkspaces());
+      setProject(null);
+      setAnalysis(null);
+      setImpact(null);
+      setImpactHistory([]);
+      setView("home");
+      await refreshProjects();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addWorkspaceFromSidebar = async (name: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const ws = await createWorkspace({
+        name,
+        memberEmails: [],
+      });
+      setWorkspace(ws);
+      setWorkspaces(await listWorkspaces());
+      setProject(null);
+      setAnalysis(null);
+      setImpact(null);
+      setImpactHistory([]);
       setView("home");
       await refreshProjects();
     } catch (e) {
@@ -315,6 +364,7 @@ function App() {
     if (!workspace) return;
     const ws = await updateWorkspace(workspace.id, name);
     setWorkspace(ws);
+    setWorkspaces(await listWorkspaces());
   };
 
   const onAddMember = async (email: string) => {
@@ -452,11 +502,14 @@ function App() {
           }}
           profile={profile}
           workspace={workspace}
+          workspaces={workspaces}
           projects={projects}
           selectedId={project?.id ?? null}
           onSelectProject={selectProject}
           onAddProject={addProject}
           onDeleteProject={removeProject}
+          onSwitchWorkspace={switchWorkspace}
+          onCreateWorkspace={addWorkspaceFromSidebar}
           remoteRepos={remoteRepos}
           onAddRemote={() => {
             setView("home");

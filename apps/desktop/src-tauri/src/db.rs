@@ -78,6 +78,7 @@ pub struct BootstrapState {
     pub pending_repos: Vec<PendingRepo>,
     pub profile: Option<Profile>,
     pub workspace: Option<Workspace>,
+    pub workspaces: Vec<Workspace>,
     pub projects: Vec<Project>,
     pub onboarding: String,
 }
@@ -187,6 +188,10 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
           title TEXT,
           sort_order INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS app_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_entities_run_kind ON entities(run_id, kind);
         CREATE INDEX IF NOT EXISTS idx_entities_qname ON entities(qualified_name);
         CREATE INDEX IF NOT EXISTS idx_documents_title ON documents(title);
@@ -196,6 +201,13 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     // Lightweight migration for older alpha DBs
     let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_id TEXT", []);
     let _ = conn.execute("ALTER TABLE pending_repos ADD COLUMN title TEXT", []);
+    let _ = conn.execute(
+        "CREATE TABLE IF NOT EXISTS app_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )",
+        [],
+    );
     Ok(conn)
 }
 
@@ -283,7 +295,7 @@ pub fn update_workspace_name(
             return Err("workspace não encontrado".into());
         }
     }
-    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
+    get_workspace_by_id(db, workspace_id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
 pub fn add_workspace_member(
@@ -326,7 +338,7 @@ pub fn add_workspace_member(
         )
         .map_err(|e| e.to_string())?;
     }
-    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
+    get_workspace_by_id(db, workspace_id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
 pub fn remove_workspace_member(
@@ -347,14 +359,91 @@ pub fn remove_workspace_member(
             return Err("convidado não encontrado".into());
         }
     }
-    get_workspace(db)?.ok_or_else(|| "workspace não encontrado".into())
+    get_workspace_by_id(db, workspace_id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
-pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {
-    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let workspace = conn.query_row(
-        "SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC LIMIT 1",
+const ACTIVE_WORKSPACE_KEY: &str = "active_workspace_id";
+
+fn workspace_members_for(
+    conn: &Connection,
+    workspace_id: &str,
+) -> Result<Vec<WorkspaceMember>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT email, role FROM workspace_members
+             WHERE workspace_id = ?1 ORDER BY email ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let members = stmt
+        .query_map(params![workspace_id], |row| {
+            Ok(WorkspaceMember {
+                email: row.get(0)?,
+                role: row.get(1)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(members)
+}
+
+fn read_workspace_row(
+    conn: &Connection,
+    id: &str,
+    name: String,
+    created_at: String,
+) -> Result<Workspace, String> {
+    let members = workspace_members_for(conn, id)?;
+    Ok(Workspace {
+        id: id.to_string(),
+        name,
+        created_at,
+        members,
+    })
+}
+
+fn first_workspace_id(conn: &Connection) -> Result<Option<String>, String> {
+    match conn.query_row(
+        "SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1",
         [],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(id) => Ok(Some(id)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn get_meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+    match conn.query_row(
+        "SELECT value FROM app_meta WHERE key = ?1",
+        params![key],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(value) => Ok(Some(value)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO app_meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn get_workspace_by_id(
+    db: &State<DbState>,
+    workspace_id: &str,
+) -> Result<Option<Workspace>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    match conn.query_row(
+        "SELECT id, name, created_at FROM workspaces WHERE id = ?1",
+        params![workspace_id],
         |row| {
             Ok((
                 row.get::<_, String>(0)?,
@@ -362,35 +451,80 @@ pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {
                 row.get::<_, String>(2)?,
             ))
         },
-    );
-    match workspace {
-        Ok((id, name, created_at)) => {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT email, role FROM workspace_members
-                     WHERE workspace_id = ?1 ORDER BY email ASC",
-                )
-                .map_err(|e| e.to_string())?;
-            let members = stmt
-                .query_map(params![id], |row| {
-                    Ok(WorkspaceMember {
-                        email: row.get(0)?,
-                        role: row.get(1)?,
-                    })
-                })
-                .map_err(|e| e.to_string())?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| e.to_string())?;
-            Ok(Some(Workspace {
-                id,
-                name,
-                created_at,
-                members,
-            }))
-        }
+    ) {
+        Ok((id, name, created_at)) => Ok(Some(read_workspace_row(&conn, &id, name, created_at)?)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
+}
+
+pub fn list_workspaces(db: &State<DbState>) -> Result<Vec<Workspace>, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let mut stmt = conn
+        .prepare("SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut workspaces = Vec::new();
+    for row in rows {
+        let (id, name, created_at) = row.map_err(|e| e.to_string())?;
+        workspaces.push(read_workspace_row(&conn, &id, name, created_at)?);
+    }
+    Ok(workspaces)
+}
+
+pub fn get_workspace(db: &State<DbState>) -> Result<Option<Workspace>, String> {
+    let active_id = {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let stored = get_meta(&conn, ACTIVE_WORKSPACE_KEY)?;
+        match stored {
+            Some(id) => {
+                let exists: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM workspaces WHERE id = ?1",
+                        params![id],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if exists > 0 {
+                    Some(id)
+                } else {
+                    first_workspace_id(&conn)?
+                }
+            }
+            None => first_workspace_id(&conn)?,
+        }
+    };
+    match active_id {
+        Some(id) => get_workspace_by_id(db, &id),
+        None => Ok(None),
+    }
+}
+
+pub fn set_active_workspace(db: &State<DbState>, workspace_id: &str) -> Result<Workspace, String> {
+    {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM workspaces WHERE id = ?1",
+                params![workspace_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists == 0 {
+            return Err("workspace não encontrado".into());
+        }
+        set_meta(&conn, ACTIVE_WORKSPACE_KEY, workspace_id)?;
+    }
+    get_workspace_by_id(db, workspace_id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
 pub fn create_workspace(
@@ -402,58 +536,67 @@ pub fn create_workspace(
     if member_emails.len() > 2 {
         return Err("workspace accepts at most 2 invited people".into());
     }
-    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let existing: i64 = conn
-        .query_row("SELECT COUNT(*) FROM workspaces", [], |row| row.get(0))
-        .map_err(|e| e.to_string())?;
-    if existing > 0 {
-        return Err("a local workspace already exists".into());
+    let trimmed_name = name.trim();
+    if trimmed_name.is_empty() {
+        return Err("nome do workspace é obrigatório".into());
     }
-
     let now = chrono_now();
-    conn.execute(
-        "INSERT INTO workspaces (id, name, created_at) VALUES (?1, ?2, ?3)",
-        params![id, name, now],
-    )
-    .map_err(|e| e.to_string())?;
-
-    let mut members = Vec::new();
-    for email in member_emails {
-        let trimmed = email.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let member_id = uuid_v4();
+    {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
         conn.execute(
-            "INSERT INTO workspace_members (id, workspace_id, email, role)
-             VALUES (?1, ?2, ?3, 'member')",
-            params![member_id, id, trimmed],
+            "INSERT INTO workspaces (id, name, created_at) VALUES (?1, ?2, ?3)",
+            params![id, trimmed_name, now],
         )
         .map_err(|e| e.to_string())?;
-        members.push(WorkspaceMember {
-            email: trimmed.to_string(),
-            role: "member".into(),
-        });
-    }
 
-    Ok(Workspace {
-        id: id.to_string(),
-        name: name.to_string(),
-        created_at: now,
-        members,
-    })
+        for email in member_emails {
+            let trimmed = email.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let member_id = uuid_v4();
+            conn.execute(
+                "INSERT INTO workspace_members (id, workspace_id, email, role)
+                 VALUES (?1, ?2, ?3, 'member')",
+                params![member_id, id, trimmed],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        set_meta(&conn, ACTIVE_WORKSPACE_KEY, id)?;
+    }
+    get_workspace_by_id(db, id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
 pub fn list_projects(db: &State<DbState>) -> Result<Vec<Project>, String> {
+    let active = get_workspace(db)?;
+    let Some(workspace) = active else {
+        return Ok(Vec::new());
+    };
+    let first_id = {
+        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        first_workspace_id(&conn)?
+    };
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let mut stmt = conn
-        .prepare(
+    let include_orphans = first_id.as_deref() == Some(workspace.id.as_str());
+    let mut stmt = if include_orphans {
+        conn.prepare(
             "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
-             FROM projects ORDER BY created_at DESC",
+             FROM projects
+             WHERE workspace_id = ?1 OR workspace_id IS NULL
+             ORDER BY created_at DESC",
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+    } else {
+        conn.prepare(
+            "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
+             FROM projects
+             WHERE workspace_id = ?1
+             ORDER BY created_at DESC",
+        )
+        .map_err(|e| e.to_string())?
+    };
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(params![workspace.id], |row| {
             Ok(Project {
                 id: row.get(0)?,
                 workspace_id: row.get(1)?,
@@ -826,6 +969,7 @@ pub fn get_bootstrap_state(db: &State<DbState>) -> Result<BootstrapState, String
     let auth = get_auth_session(db)?;
     let pending_repos = list_pending_repos(db)?;
     let profile = get_profile(db)?;
+    let workspaces = list_workspaces(db)?;
     let workspace = get_workspace(db)?;
     let projects = if workspace.is_some() {
         list_projects(db)?
@@ -848,6 +992,7 @@ pub fn get_bootstrap_state(db: &State<DbState>) -> Result<BootstrapState, String
         pending_repos,
         profile,
         workspace,
+        workspaces,
         projects,
         onboarding,
     })
