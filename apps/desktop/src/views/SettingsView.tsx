@@ -51,7 +51,7 @@ const sections: Array<{
 
 type Props = {
   profile: Profile | null;
-  workspace: Workspace;
+  workspace: Workspace | null;
   project: Project | null;
   onSaveProfile: (displayName: string, email?: string) => Promise<void>;
   onSaveWorkspace: (name: string) => Promise<void>;
@@ -73,7 +73,7 @@ export function SettingsView({
   const [section, setSection] = useState<Section>("profile");
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
   const [email, setEmail] = useState(profile?.email ?? "");
-  const [workspaceName, setWorkspaceName] = useState(workspace.name);
+  const [workspaceName, setWorkspaceName] = useState(workspace?.name ?? "");
   const [inviteEmail, setInviteEmail] = useState("");
   const [dsn, setDsn] = useState("");
   const [schema, setSchema] = useState("public");
@@ -81,6 +81,9 @@ export function SettingsView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const navSections = workspace
+    ? sections
+    : sections.filter((item) => item.id === "profile" || item.id === "system");
 
   useEffect(() => {
     setDisplayName(profile?.display_name ?? "");
@@ -88,8 +91,14 @@ export function SettingsView({
   }, [profile]);
 
   useEffect(() => {
-    setWorkspaceName(workspace.name);
-  }, [workspace.name]);
+    setWorkspaceName(workspace?.name ?? "");
+  }, [workspace?.name]);
+
+  useEffect(() => {
+    if (!workspace && (section === "workspace" || section === "members")) {
+      setSection("profile");
+    }
+  }, [workspace, section]);
 
   useEffect(() => {
     if (!project) {
@@ -135,8 +144,9 @@ export function SettingsView({
 
   const ownerLabel = profile?.display_name?.trim() || "Você";
   const ownerEmail = profile?.email?.trim() || null;
-  const seatsLeft = Math.max(0, 2 - workspace.members.length);
-  const active = sections.find((s) => s.id === section)!;
+  const seatsLeft = Math.max(0, 2 - (workspace?.members.length ?? 0));
+  const active =
+    navSections.find((s) => s.id === section) ?? navSections[0]!;
 
   return (
     <div className="settings-page">
@@ -147,15 +157,16 @@ export function SettingsView({
             Configurações <span className="accent">locais</span>
           </h2>
           <p className="page-copy">
-            Escolha uma opção ao lado para editar perfil, workspace, membros ou
-            sistema.
+            {workspace
+              ? "Escolha uma opção ao lado para editar perfil, workspace, membros ou sistema."
+              : "Sem workspace aberto: edite perfil e sistema. Abra um workspace para gerenciar membros."}
           </p>
         </div>
       </div>
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Opções de configuração">
-          {sections.map((item) => {
+          {navSections.map((item) => {
             const Icon = item.icon;
             const selected = section === item.id;
             return (
@@ -227,7 +238,7 @@ export function SettingsView({
               </>
             ) : null}
 
-            {section === "workspace" ? (
+            {section === "workspace" && workspace ? (
               <>
                 <div className="field">
                   <label htmlFor="settings-ws-name">Nome</label>
@@ -255,7 +266,7 @@ export function SettingsView({
               </>
             ) : null}
 
-            {section === "members" ? (
+            {section === "members" && workspace ? (
               <>
                 <p className="muted" style={{ margin: 0 }}>
                   Até 2 convidados · {workspace.members.length}/2
