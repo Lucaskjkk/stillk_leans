@@ -17,6 +17,10 @@ export function isRemoteProject(project: Project): boolean {
   }
 }
 
+export function localProjects(projects: Project[]): Project[] {
+  return projects.filter((project) => !isRemoteProject(project));
+}
+
 export function projectForRemote(
   projects: Project[],
   repo: RemoteRepo,

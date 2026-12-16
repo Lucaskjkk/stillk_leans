@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRemoteProject, projectForRemote } from "./remoteProject";
+import { isRemoteProject, localProjects, projectForRemote } from "./remoteProject";
 import type { Project, RemoteRepo } from "./types";
 
 const repo: RemoteRepo = {
@@ -38,6 +38,18 @@ describe("remote projects", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("keeps remote repos out of collections", () => {
+    const local = project({
+      id: "local",
+      root_path: "/tmp/other",
+      settings_json: "{}",
+    });
+    const remote = project({});
+    expect(localProjects([local, remote]).map((item) => item.id)).toEqual([
+      "local",
+    ]);
   });
 
   it("matches a connected repo to its project", () => {
