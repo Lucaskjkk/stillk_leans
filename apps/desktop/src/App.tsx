@@ -359,6 +359,15 @@ function App() {
     setOpenWorkspaceIds(nextIds);
     if (fallback) {
       void switchWorkspace(fallback);
+      return;
+    }
+    if (closingActive || nextIds.length === 0) {
+      setProject(null);
+      setAnalysis(null);
+      setImpact(null);
+      setImpactHistory([]);
+      setForceRemoteForm(false);
+      setView("home");
     }
   };
 
@@ -526,6 +535,7 @@ function App() {
   const openWorkspaces = openWorkspaceIds
     .map((id) => workspaces.find((item) => item.id === id))
     .filter((item): item is Workspace => Boolean(item));
+  const workspaceFocused = openWorkspaces.length > 0;
 
   return (
     <div className="app-root">
@@ -543,6 +553,7 @@ function App() {
           profile={profile}
           workspace={workspace}
           workspaces={workspaces}
+          workspaceFocused={workspaceFocused}
           projects={projects}
           selectedId={project?.id ?? null}
           onSelectProject={selectProject}
@@ -566,7 +577,7 @@ function App() {
             onClose={closeWorkspaceTab}
             busy={busy}
           />
-          {showWorkbench && project ? (
+          {workspaceFocused && showWorkbench && project ? (
             <WorkbenchTabs
               view={view}
               projectName={project.name}
@@ -576,8 +587,14 @@ function App() {
           ) : (
             <header className="topbar">
               <div>
-                <h1>{titles[view].title}</h1>
-                <p>{titles[view].subtitle}</p>
+                <h1>
+                  {workspaceFocused ? titles[view].title : "Workspace"}
+                </h1>
+                <p>
+                  {workspaceFocused
+                    ? titles[view].subtitle
+                    : "Selecione um workspace na sidebar para começar"}
+                </p>
               </div>
             </header>
           )}
@@ -585,13 +602,27 @@ function App() {
             <AnimatePresence mode="wait">
               <motion.div
                 className="view-frame"
-                key={`${workspace.id}:${view}`}
+                key={
+                  workspaceFocused
+                    ? `${workspace.id}:${view}`
+                    : "workspace-unselected"
+                }
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.22 }}
               >
-                {view === "home" ? (
+                {!workspaceFocused && view !== "settings" ? (
+                  <div className="workspace-unselected">
+                    <p className="workspace-unselected-kicker">Workspace</p>
+                    <h2>Nenhum workspace selecionado</h2>
+                    <p>
+                      Abra o menu no topo da sidebar e escolha um workspace
+                      para ver projetos e começar.
+                    </p>
+                  </div>
+                ) : null}
+                {workspaceFocused && view === "home" ? (
                   <HomeView
                     workspace={workspace}
                     projects={projects}
@@ -604,7 +635,7 @@ function App() {
                     busy={busy}
                   />
                 ) : null}
-                {view === "overview" ? (
+                {workspaceFocused && view === "overview" ? (
                   <OverviewView
                     project={project}
                     analysis={analysis}
@@ -614,11 +645,13 @@ function App() {
                     error={error}
                   />
                 ) : null}
-                {view === "graph" ? (
+                {workspaceFocused && view === "graph" ? (
                   <DependencyGraph analysis={analysis} busy={busy} />
                 ) : null}
-                {view === "docs" ? <DocsView analysis={analysis} /> : null}
-                {view === "impact" ? (
+                {workspaceFocused && view === "docs" ? (
+                  <DocsView analysis={analysis} />
+                ) : null}
+                {workspaceFocused && view === "impact" ? (
                   <ImpactView
                     project={project}
                     report={impact}
@@ -628,7 +661,7 @@ function App() {
                     error={error}
                   />
                 ) : null}
-                {view === "database" ? (
+                {workspaceFocused && view === "database" ? (
                   <DatabaseView analysis={analysis} />
                 ) : null}
                 {view === "settings" ? (
