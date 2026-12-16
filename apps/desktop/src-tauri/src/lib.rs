@@ -1,3 +1,4 @@
+mod analyze;
 mod db;
 mod domain;
 mod engine;
