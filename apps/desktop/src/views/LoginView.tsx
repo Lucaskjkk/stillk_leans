@@ -62,7 +62,7 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
             <div className="oauth-redirect-body">
               <div className="oauth-brand-stack">
                 <div className="oauth-brand-chip stillk brand-mark-logo">
-                  <BrandLogo size={28} />
+                  <BrandLogo variant="mark" size={28} />
                 </div>
                 <motion.div
                   className="oauth-link-beam"
@@ -117,7 +117,7 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
             <div className="onboarding-body login-body">
               <div className="login-hero">
                 <div className="brand-mark brand-mark-logo">
-                  <BrandLogo size={40} />
+                  <BrandLogo variant="mark" size={40} />
                 </div>
                 <div>
                   <strong>Entrar no Stillk Lens</strong>

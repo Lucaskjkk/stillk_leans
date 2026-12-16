@@ -125,7 +125,7 @@ export function RepoConnectView({
         <div className="onboarding-body">
           <div className="logo-row">
             <div className="brand-mark brand-mark-logo">
-              <BrandLogo size={40} />
+              <BrandLogo variant="mark" size={40} />
             </div>
             <div>
               <strong>Conectar repositórios</strong>

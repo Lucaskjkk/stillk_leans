@@ -1481,8 +1481,9 @@ a {
 
 .start-brand-logo {
   display: block;
-  width: 3.5rem;
-  height: auto;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
   border-radius: 12px;
 }
 

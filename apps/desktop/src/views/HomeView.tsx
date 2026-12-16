@@ -106,7 +106,11 @@ export function HomeView({
           transition={{ duration: 0.28 }}
         >
           <div className="start-brand">
-            <BrandLogo size={56} className="brand-logo start-brand-logo" />
+            <BrandLogo
+              variant="mark"
+              size={48}
+              className="brand-logo start-brand-logo"
+            />
           </div>
           <p className="start-kicker">{workspace.name}</p>
           <h2 className="start-title">Começar</h2>
