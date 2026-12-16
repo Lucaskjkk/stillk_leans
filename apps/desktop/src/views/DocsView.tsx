@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, FileText } from "lucide-react";
-import { groupDocs, kindLabel, type DocTopicId } from "../lib/docsTopics";
+import { groupDocsByLanguage, kindLabel } from "../lib/docsTopics";
 import type { AnalysisResult, DocEntity } from "../lib/types";
 
 type Props = {
@@ -88,28 +88,37 @@ function DocDetail({ doc }: { doc: DocEntity }) {
 
 export function DocsView({ analysis }: Props) {
   const [query, setQuery] = useState("");
-  const [openTopic, setOpenTopic] = useState<DocTopicId | null>(null);
+  const [openLanguage, setOpenLanguage] = useState<string | null>(null);
+  const [openTopic, setOpenTopic] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const topics = useMemo(
-    () => groupDocs(analysis?.documents ?? [], query),
+  const languages = useMemo(
+    () =>
+      groupDocsByLanguage(
+        analysis?.documents ?? [],
+        analysis?.languages?.languages ?? [],
+        query,
+      ),
     [analysis, query],
   );
 
   useEffect(() => {
-    if (!openTopic) return;
-    if (!topics.some((topic) => topic.id === openTopic)) {
-      setOpenTopic(topics[0]?.id ?? null);
+    if (!openLanguage) return;
+    if (!languages.some((language) => language.id === openLanguage)) {
+      setOpenLanguage(null);
+      setOpenTopic(null);
     }
-  }, [topics, openTopic]);
+  }, [languages, openLanguage]);
 
   const selected = useMemo(() => {
-    for (const topic of topics) {
-      const hit = topic.docs.find((doc) => doc.entity_id === selectedId);
-      if (hit) return hit;
+    for (const language of languages) {
+      for (const topic of language.topics) {
+        const hit = topic.docs.find((doc) => doc.entity_id === selectedId);
+        if (hit) return hit;
+      }
     }
     return null;
-  }, [topics, selectedId]);
+  }, [languages, selectedId]);
 
   if (!analysis) {
     return <p className="muted">Rode uma análise para gerar documentação.</p>;
@@ -130,58 +139,99 @@ export function DocsView({ analysis }: Props) {
           />
         </div>
         <p className="docs-count">
-          {total} {total === 1 ? "documento" : "documentos"} em {topics.length}{" "}
-          {topics.length === 1 ? "tópico" : "tópicos"}
+          {languages.length}{" "}
+          {languages.length === 1 ? "linguagem" : "linguagens"} · {total}{" "}
+          {total === 1 ? "documento" : "documentos"}
         </p>
       </div>
 
       <div className="docs-split">
-        <aside className="docs-rail" aria-label="Tópicos da documentação">
-          {topics.length === 0 ? (
-            <p className="docs-empty">Nenhum documento para essa busca.</p>
+        <aside className="docs-rail" aria-label="Linguagens da documentação">
+          {languages.length === 0 ? (
+            <p className="docs-empty">Nenhuma linguagem encontrada.</p>
           ) : (
-            topics.map((topic) => {
-              const open = openTopic === topic.id;
+            languages.map((language) => {
+              const languageOpen = openLanguage === language.id;
               return (
-                <section key={topic.id} className="docs-topic">
+                <section key={language.id} className="docs-language">
                   <button
                     type="button"
-                    className={`docs-topic-toggle${open ? " open" : ""}`}
-                    aria-expanded={open}
-                    onClick={() =>
-                      setOpenTopic((current) =>
-                        current === topic.id ? null : topic.id,
-                      )
-                    }
+                    className={`docs-language-toggle${languageOpen ? " open" : ""}`}
+                    aria-expanded={languageOpen}
+                    onClick={() => {
+                      setOpenLanguage((current) =>
+                        current === language.id ? null : language.id,
+                      );
+                      setOpenTopic(null);
+                    }}
                   >
                     <ChevronDown size={14} className="docs-topic-chevron" />
                     <span className="docs-topic-copy">
-                      <strong>{topic.title}</strong>
-                      <span>{topic.blurb}</span>
+                      <strong>{language.title}</strong>
+                      <span>
+                        {language.docCount === 0
+                          ? "Identificada, sem documentos"
+                          : "Abra para ver os documentos"}
+                      </span>
                     </span>
-                    <span className="docs-topic-count">{topic.docs.length}</span>
+                    <span className="docs-topic-count">{language.docCount}</span>
                   </button>
-                  {open ? (
-                    <div className="docs-topic-list">
-                      {topic.docs.map((doc) => {
-                        const active = selected?.entity_id === doc.entity_id;
-                        const kind = String(doc.body_json?.kind || "doc");
-                        return (
-                          <button
-                            key={doc.entity_id}
-                            type="button"
-                            className={`docs-item${active ? " active" : ""}`}
-                            onClick={() => setSelectedId(doc.entity_id)}
-                          >
-                            <FileText size={14} />
-                            <span className="docs-item-copy">
-                              <strong>{shortTitle(doc.title)}</strong>
-                              <span>{doc.title}</span>
-                            </span>
-                            <span className="badge">{kindLabel(kind)}</span>
-                          </button>
-                        );
-                      })}
+                  {languageOpen ? (
+                    <div className="docs-language-body">
+                      {language.topics.length === 0 ? (
+                        <p className="docs-empty">Nenhum documento nesta linguagem.</p>
+                      ) : (
+                        language.topics.map((topic) => {
+                          const topicKey = `${language.id}:${topic.id}`;
+                          const topicOpen = openTopic === topicKey;
+                          return (
+                            <section key={topicKey} className="docs-topic">
+                              <button
+                                type="button"
+                                className={`docs-topic-toggle${topicOpen ? " open" : ""}`}
+                                aria-expanded={topicOpen}
+                                onClick={() =>
+                                  setOpenTopic((current) =>
+                                    current === topicKey ? null : topicKey,
+                                  )
+                                }
+                              >
+                                <ChevronDown size={14} className="docs-topic-chevron" />
+                                <span className="docs-topic-copy">
+                                  <strong>{topic.title}</strong>
+                                  <span>{topic.blurb}</span>
+                                </span>
+                                <span className="docs-topic-count">
+                                  {topic.docs.length}
+                                </span>
+                              </button>
+                              {topicOpen ? (
+                                <div className="docs-topic-list">
+                                  {topic.docs.map((doc) => {
+                                    const active = selected?.entity_id === doc.entity_id;
+                                    const kind = String(doc.body_json?.kind || "doc");
+                                    return (
+                                      <button
+                                        key={doc.entity_id}
+                                        type="button"
+                                        className={`docs-item${active ? " active" : ""}`}
+                                        onClick={() => setSelectedId(doc.entity_id)}
+                                      >
+                                        <FileText size={14} />
+                                        <span className="docs-item-copy">
+                                          <strong>{shortTitle(doc.title)}</strong>
+                                          <span>{doc.title}</span>
+                                        </span>
+                                        <span className="badge">{kindLabel(kind)}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : null}
+                            </section>
+                          );
+                        })
+                      )}
                     </div>
                   ) : null}
                 </section>
@@ -195,10 +245,10 @@ export function DocsView({ analysis }: Props) {
             <DocDetail doc={selected} />
           ) : (
             <div className="panel-body docs-placeholder">
-              <strong>Escolha um tópico</strong>
+              <strong>Escolha uma linguagem</strong>
               <p className="muted">
-                Os documentos ficam fechados por importância. Abra um tópico na
-                lateral e depois o item para ver o conteúdo.
+                Todas as linguagens do projeto aparecem primeiro. Abra uma delas,
+                depois o tópico, e só então o documento.
               </p>
             </div>
           )}

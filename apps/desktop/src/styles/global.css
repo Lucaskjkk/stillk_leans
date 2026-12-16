@@ -2970,10 +2970,47 @@ a {
   padding-right: 0.15rem;
 }
 
-.docs-topic {
+.docs-language {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: #0d0d0d;
+  overflow: hidden;
+}
+
+.docs-language-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem 0.8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.docs-language-toggle:hover,
+.docs-language-toggle.open {
+  background: rgba(57, 230, 126, 0.06);
+}
+
+.docs-language-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0 0.4rem 0.45rem;
+}
+
+.docs-language-body .docs-empty {
+  padding: 0.15rem 0.4rem 0.35rem;
+}
+
+.docs-topic {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
   overflow: hidden;
 }
 

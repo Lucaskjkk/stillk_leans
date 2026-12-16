@@ -17,6 +17,32 @@ export type DocTopic = {
   docs: DocEntity[];
 };
 
+export type DocLanguage = {
+  id: string;
+  title: string;
+  docCount: number;
+  topics: DocTopic[];
+};
+
+const LANGUAGE_ORDER = [
+  "typescript",
+  "javascript",
+  "python",
+  "go",
+  "rust",
+  "sql",
+];
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  typescript: "TypeScript",
+  javascript: "JavaScript",
+  python: "Python",
+  go: "Go",
+  rust: "Rust",
+  sql: "SQL",
+  other: "Sem linguagem",
+};
+
 const TOPIC_META: { id: DocTopicId; title: string; blurb: string }[] = [
   {
     id: "routes",
@@ -88,6 +114,29 @@ export function topicIdFor(doc: DocEntity): DocTopicId {
   return "other";
 }
 
+export function languageOf(doc: DocEntity): string {
+  const raw = doc.body_json?.language;
+  if (typeof raw === "string" && raw.trim()) {
+    return raw.trim().toLowerCase();
+  }
+  const path = doc.evidence?.[0]?.path?.toLowerCase() ?? "";
+  if (path.endsWith(".tsx") || path.endsWith(".ts") || path.endsWith(".mts") || path.endsWith(".cts")) {
+    return "typescript";
+  }
+  if (path.endsWith(".jsx") || path.endsWith(".js") || path.endsWith(".mjs") || path.endsWith(".cjs")) {
+    return "javascript";
+  }
+  if (path.endsWith(".py")) return "python";
+  if (path.endsWith(".go")) return "go";
+  if (path.endsWith(".rs")) return "rust";
+  if (path.endsWith(".sql")) return "sql";
+  return "other";
+}
+
+export function languageLabel(id: string): string {
+  return LANGUAGE_LABELS[id] ?? id;
+}
+
 export function kindLabel(kind: string): string {
   switch (kind) {
     case "module":
@@ -117,6 +166,10 @@ function matches(doc: DocEntity, query: string): boolean {
 }
 
 export function groupDocs(docs: DocEntity[], query = ""): DocTopic[] {
+  return topicsFor(docs, query);
+}
+
+function topicsFor(docs: DocEntity[], query = ""): DocTopic[] {
   const q = query.trim().toLowerCase();
   const buckets = new Map<DocTopicId, DocEntity[]>();
   for (const doc of docs) {
@@ -134,4 +187,42 @@ export function groupDocs(docs: DocEntity[], query = ""): DocTopic[] {
       ),
     }),
   );
+}
+
+export function groupDocsByLanguage(
+  docs: DocEntity[],
+  detected: string[] = [],
+  query = "",
+): DocLanguage[] {
+  const byLanguage = new Map<string, DocEntity[]>();
+  for (const doc of docs) {
+    const id = languageOf(doc);
+    const list = byLanguage.get(id) ?? [];
+    list.push(doc);
+    byLanguage.set(id, list);
+  }
+  const ids = new Set<string>([
+    ...detected.map((id) => id.trim().toLowerCase()).filter(Boolean),
+    ...byLanguage.keys(),
+  ]);
+  const ordered = [...ids].sort((a, b) => {
+    const rank = (id: string) => {
+      const index = LANGUAGE_ORDER.indexOf(id);
+      return index === -1 ? LANGUAGE_ORDER.length + 1 : index;
+    };
+    const byCount = (byLanguage.get(b)?.length ?? 0) - (byLanguage.get(a)?.length ?? 0);
+    if (byCount !== 0) return byCount;
+    return rank(a) - rank(b) || a.localeCompare(b);
+  });
+  return ordered.map((id) => {
+    const languageDocs = byLanguage.get(id) ?? [];
+    const topics = topicsFor(languageDocs, query);
+    const docCount = topics.reduce((sum, topic) => sum + topic.docs.length, 0);
+    return {
+      id,
+      title: languageLabel(id),
+      docCount,
+      topics,
+    };
+  });
 }
