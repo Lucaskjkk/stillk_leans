@@ -11,6 +11,7 @@ from stillk_engine.analyzers.models import (
     entity_id,
     relative_path,
 )
+from stillk_engine.core.deny import is_denied_dir
 
 _PACKAGE_RE = re.compile(r"(?m)^package\s+([A-Za-z_]\w*)\b")
 _IMPORT_ALIAS = r"(?:([A-Za-z_]\w*|\.|_)\s+)?"
@@ -29,10 +30,11 @@ _TYPE_STRUCT_RE = re.compile(
 )
 _TYPE_DEF_RE = re.compile(
     r"(?m)^type\s+(?P<name>[A-Za-z_]\w*)(?:\[[^\]]+\])?\s+"
-    r"(?P<alias>=\s*)?(?P<underlying>\S.+?)\s*$"
+    r"(?P<alias>=\s*)?(?P<underlying>\S.*?)\s*$"
 )
-_TYPE_BLOCK_RE = re.compile(r"(?ms)^type\s*\((.*?)\)")
+_TYPE_BLOCK_HEAD_RE = re.compile(r"(?m)^type\s*\(")
 _TYPE_SPEC_START_RE = re.compile(r"(?m)^\s*(?P<name>[A-Za-z_]\w*)(?:\[[^\]]+\])?\s+")
+_STRUCT_OR_INTERFACE_RE = re.compile(r"^(?:struct|interface)\b")
 _IDENT_RE = re.compile(r"\b([A-Za-z_]\w*)\b")
 _GO_MOD_MODULE_RE = re.compile(r"(?m)^module\s+(\S+)")
 _GO_MOD_REQUIRE_RE = re.compile(r"(?m)^\s*([A-Za-z0-9.\-_~/]+)\s+v[\w.\-+]+")
@@ -219,14 +221,6 @@ def _find_body_brace(source: str, pos: int) -> int:
     return -1
 
 
-def _block_end_line(source: str, start_index: int) -> int:
-    brace = _find_body_brace(source, start_index)
-    if brace < 0:
-        return _line_at(source, start_index)
-    end = _scan_matching_brace(source, brace)
-    return _line_at(source, end)
-
-
 def _strip_comments(source: str) -> str:
     """Strip // and /* */ comments while preserving newlines and string contents."""
     out: list[str] = []
@@ -289,14 +283,14 @@ def parse_go_mod(directory: Path) -> tuple[str | None, list[str]]:
     return module, deps
 
 
-def module_path_for_file(root: Path, file_path: Path) -> str | None:
-    """Nearest go.mod module path for a file (supports nested modules)."""
+def module_dir_for_file(root: Path, file_path: Path) -> Path | None:
+    """Directory of the nearest go.mod for a file (supports nested modules)."""
     root_resolved = root.resolve()
     current = file_path.parent.resolve()
     while True:
         module, _ = parse_go_mod(current)
         if module:
-            return module
+            return current
         if current == root_resolved:
             return None
         parent = current.parent
@@ -307,14 +301,64 @@ def module_path_for_file(root: Path, file_path: Path) -> str | None:
         current = parent
 
 
-def _package_qname(module_path: str | None, rel: str, package: str) -> str:
-    """Go import path is the directory path, not package_name under the module root."""
-    parent = str(Path(rel).parent).replace("\\", "/")
+def module_path_for_file(root: Path, file_path: Path) -> str | None:
+    """Nearest go.mod module path for a file (supports nested modules)."""
+    directory = module_dir_for_file(root, file_path)
+    if directory is None:
+        return None
+    module, _ = parse_go_mod(directory)
+    return module
+
+
+def _package_qname(module_path: str | None, rel_to_module: str, package: str) -> str:
+    """Go import path is module_path + path relative to the owning go.mod directory."""
+    parent = str(Path(rel_to_module).parent).replace("\\", "/")
     if parent in {"", "."}:
         return module_path or package
     if module_path:
         return f"{module_path}/{parent}"
     return parent.replace("/", ".")
+
+
+def _split_go_params(params: str) -> list[str]:
+    """Split parameter list on top-level commas only."""
+    parts: list[str] = []
+    buf: list[str] = []
+    depth_paren = depth_brack = depth_brace = 0
+    i = 0
+    n = len(params)
+    while i < n:
+        ch = params[i]
+        if ch in "\"'`":
+            end = _skip_string(params, i)
+            buf.extend(params[i:end])
+            i = end
+            continue
+        if ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            depth_paren -= 1
+        elif ch == "[":
+            depth_brack += 1
+        elif ch == "]":
+            depth_brack -= 1
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace -= 1
+        elif ch == "," and depth_paren == depth_brack == depth_brace == 0:
+            part = "".join(buf).strip()
+            if part:
+                parts.append(part)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    part = "".join(buf).strip()
+    if part:
+        parts.append(part)
+    return parts
 
 
 def _balanced_close(source: str, open_index: int, opener: str, closer: str) -> int:
@@ -421,15 +465,19 @@ def _extract_type_specs_from_block(
             pos += 1
             continue
         name = match.group("name")
-        abs_start = block_content_start + match.start()
+        # Use the name start so the first spec after `type (` is not attributed
+        # to the `type (` line when leading whitespace includes a newline.
+        abs_start = block_content_start + match.start("name")
         after = match.end()
         rest = block_content[after:].lstrip()
         leading_ws = len(block_content[after:]) - len(rest)
         body_abs = block_content_start + after + leading_ws
-        if rest.startswith("struct") or rest.startswith("interface"):
+        if _STRUCT_OR_INTERFACE_RE.match(rest):
             kind = "struct" if rest.startswith("struct") else "interface"
-            brace = _find_body_brace(source, body_abs + len(kind))
-            if brace >= 0:
+            brace = body_abs + len(kind)
+            while brace < len(source) and source[brace] in " \t":
+                brace += 1
+            if brace < len(source) and source[brace] == "{":
                 end_idx = _scan_matching_brace(source, brace)
                 end_line = _line_at(source, end_idx)
                 pos = end_idx - block_content_start + 1
@@ -489,13 +537,21 @@ def analyze_go_file(
     except OSError:
         return [], []
 
-    if module_path is None:
+    module_dir = module_dir_for_file(root, path)
+    if module_path is None and module_dir is not None:
+        module_path, _ = parse_go_mod(module_dir)
+    elif module_path is None:
         module_path = module_path_for_file(root, path)
+
+    if module_dir is not None:
+        rel_to_module = str(path.resolve().relative_to(module_dir)).replace("\\", "/")
+    else:
+        rel_to_module = rel
 
     source = _strip_comments(raw)
     package_match = _PACKAGE_RE.search(source)
     package = package_match.group(1) if package_match else path.stem
-    pkg_qname = _package_qname(module_path, rel, package)
+    pkg_qname = _package_qname(module_path, rel_to_module, package)
     module_id = entity_id("module", rel)
     entities: list[ExtractedEntity] = [
         ExtractedEntity(
@@ -553,13 +609,19 @@ def analyze_go_file(
     type_ids: dict[str, str] = {}
 
     # Grouped type declarations first so we can skip overlapping singles.
+    # Use balanced parentheses so method signatures inside interfaces do not
+    # truncate the type group at the first `)`.
     blocked_spans: list[tuple[int, int]] = []
-    for block in _TYPE_BLOCK_RE.finditer(source):
-        blocked_spans.append((block.start(), block.end()))
+    for head in _TYPE_BLOCK_HEAD_RE.finditer(source):
+        open_idx = head.end() - 1
+        close_idx = _balanced_close(source, open_idx, "(", ")")
+        if close_idx < 0:
+            continue
+        blocked_spans.append((head.start(), close_idx + 1))
         _extract_type_specs_from_block(
             source,
-            block.group(1),
-            block.start(1),
+            source[open_idx + 1 : close_idx],
+            open_idx + 1,
             entities=entities,
             edges=edges,
             type_ids=type_ids,
@@ -577,7 +639,15 @@ def analyze_go_file(
         name = match.group("name")
         kind = match.group("kind")
         start = _line_at(source, match.start())
-        end = _block_end_line(source, match.start())
+        # Scan the type body brace directly — do not reuse func signature
+        # scanning, which skips struct/interface bodies.
+        brace = match.end()
+        while brace < len(source) and source[brace] in " \t":
+            brace += 1
+        if brace < len(source) and source[brace] == "{":
+            end = _line_at(source, _scan_matching_brace(source, brace))
+        else:
+            end = start
         _add_type_entity(
             entities=entities,
             edges=edges,
@@ -598,10 +668,22 @@ def analyze_go_file(
         if name in type_ids:
             continue
         underlying = match.group("underlying").strip()
-        if underlying.startswith("struct") or underlying.startswith("interface"):
+        is_alias = bool(match.group("alias"))
+        # Skip non-alias struct/interface definitions (handled above). Keep
+        # aliases like `type H = interface{ Do() }` and avoid false skips for
+        # identifiers such as `interfaces.Reader`.
+        if _STRUCT_OR_INTERFACE_RE.match(underlying) and not is_alias:
             continue
-        go_kind = "alias" if match.group("alias") else "defined"
+        go_kind = "alias" if is_alias else "defined"
         lineno = _line_at(source, match.start())
+        end_line = lineno
+        if _STRUCT_OR_INTERFACE_RE.match(underlying):
+            kind_word = "struct" if underlying.startswith("struct") else "interface"
+            brace = match.start("underlying") + len(kind_word)
+            while brace < len(source) and source[brace] in " \t":
+                brace += 1
+            if brace < len(source) and source[brace] == "{":
+                end_line = _line_at(source, _scan_matching_brace(source, brace))
         _add_type_entity(
             entities=entities,
             edges=edges,
@@ -611,7 +693,7 @@ def analyze_go_file(
             rel=rel,
             name=name,
             start=lineno,
-            end=lineno,
+            end=end_line,
             go_kind=go_kind,
             underlying=underlying,
         )
@@ -640,11 +722,7 @@ def analyze_go_file(
         owner = receiver_type or ""
         qname = f"{pkg_qname}.{owner}.{name}" if owner else f"{pkg_qname}.{name}"
         fn_id = entity_id(kind, rel, qname)
-        args = [
-            p.strip().split()[0]
-            for p in params.split(",")
-            if p.strip() and not p.strip().startswith("...")
-        ]
+        args = [p.split()[0] for p in _split_go_params(params) if not p.startswith("...")]
         entities.append(
             ExtractedEntity(
                 id=fn_id,
@@ -690,24 +768,32 @@ def analyze_go_file(
 
 def analyze_go_mod_deps(
     root: Path,
+    *,
+    exclude_paths: list[str] | None = None,
 ) -> tuple[list[ExtractedEntity], list[ExtractedEdge], str | None]:
     """Collect go.mod dependency entities for every go.mod under root."""
     entities: list[ExtractedEntity] = []
     edges: list[ExtractedEdge] = []
     root_module: str | None = None
+    exclude = {p.replace("\\", "/") for p in (exclude_paths or [])}
 
     mod_files = sorted(root.rglob("go.mod"))
     # Prefer shallow paths first so the project root module is recorded first.
     mod_files.sort(key=lambda p: len(p.relative_to(root).parts))
 
     for mod_path in mod_files:
+        rel_parts = mod_path.relative_to(root).parts
+        if any(is_denied_dir(part) for part in rel_parts[:-1]):
+            continue
+        mod_rel = relative_path(root, mod_path)
+        if any(mod_rel == ex or mod_rel.startswith(ex.rstrip("/") + "/") for ex in exclude):
+            continue
         directory = mod_path.parent
         module_path, deps = parse_go_mod(directory)
         if directory.resolve() == root.resolve():
             root_module = module_path
         if not module_path and not deps:
             continue
-        mod_rel = relative_path(root, mod_path)
         mod_id = entity_id("module", mod_rel)
         entities.append(
             ExtractedEntity(

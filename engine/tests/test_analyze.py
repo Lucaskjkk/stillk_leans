@@ -30,7 +30,11 @@ def test_analyze_extracts_go_types_and_functions() -> None:
     assert "User" in names
     assert "ID" in names
     assert "Amount" in names
+    assert "Greeter" in names
     assert "Stack" in names
+
+    user = next(e for e in result["entities"] if e["name"] == "User" and e["kind"] == "class")
+    assert user["line_end"] > user["line_start"]
     assert "NewUser" in names
     assert "Greet" in names
     assert "Push" in names

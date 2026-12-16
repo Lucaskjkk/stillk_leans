@@ -56,7 +56,10 @@ def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -
     seen_ids: set[str] = set()
 
     exclude = {p.replace("\\", "/") for p in (exclude_paths or [])}
-    go_mod_entities, go_mod_edges, _root_module = analyze_go_mod_deps(root)
+    go_mod_entities, go_mod_edges, _root_module = analyze_go_mod_deps(
+        root,
+        exclude_paths=exclude_paths,
+    )
     for entity in go_mod_entities:
         if entity.id in seen_ids:
             continue

@@ -11,6 +11,9 @@ type (
 	}
 	ID     = string
 	Amount int
+	Greeter interface {
+		Greet() string
+	}
 )
 
 type Stack[T any] struct {
