@@ -8,6 +8,7 @@ pub mod fs;
 pub mod go;
 pub mod graph;
 pub mod impact;
+pub mod javascript;
 pub mod models;
 pub mod project;
 pub mod python;
@@ -106,5 +107,69 @@ mod tests {
             .and_then(|v| v.as_array())
             .unwrap();
         assert!(langs.iter().any(|v| v.as_str() == Some("go")));
+    }
+
+    #[test]
+    fn analyzes_node_typescript_fixture() {
+        let root = fixtures_root().join("sample_node");
+        let result = analyze_project(&root.to_string_lossy(), &[]).expect("analyze");
+        let entities = result.get("entities").and_then(|v| v.as_array()).unwrap();
+        let names: std::collections::HashSet<_> = entities
+            .iter()
+            .filter_map(|e| e.get("name").and_then(|v| v.as_str()))
+            .collect();
+        assert!(names.contains("ProductCard"));
+        assert!(names.contains("HomePage"));
+        assert!(names.contains("applyDiscount"));
+        assert!(names.contains("formatPrice"));
+        assert!(names.contains("TAX_RATE"));
+        assert!(names.contains("GET"));
+        assert!(names.contains("next"));
+        assert!(names.contains("react"));
+
+        let product = entities
+            .iter()
+            .find(|e| {
+                e.get("name").and_then(|v| v.as_str()) == Some("ProductCard")
+                    && e.get("kind").and_then(|v| v.as_str()) == Some("function")
+            })
+            .expect("ProductCard function");
+        assert_eq!(
+            product
+                .get("payload")
+                .and_then(|p| p.get("is_react_component"))
+                .and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        let tax = entities
+            .iter()
+            .find(|e| {
+                e.get("name").and_then(|v| v.as_str()) == Some("TAX_RATE")
+                    && e.get("kind").and_then(|v| v.as_str()) == Some("variable")
+            })
+            .expect("TAX_RATE variable");
+        assert_eq!(
+            tax.get("payload")
+                .and_then(|p| p.get("binding"))
+                .and_then(|v| v.as_str()),
+            Some("const")
+        );
+
+        let langs = result
+            .get("languages")
+            .and_then(|v| v.get("languages"))
+            .and_then(|v| v.as_array())
+            .unwrap();
+        assert!(langs.iter().any(|v| v.as_str() == Some("typescript")));
+
+        let edges = result.get("edges").and_then(|v| v.as_array()).unwrap();
+        let internal = edges.iter().any(|e| {
+            e.get("edge_type").and_then(|v| v.as_str()) == Some("imports")
+                && e.get("payload")
+                    .and_then(|p| p.get("external"))
+                    .and_then(|v| v.as_bool())
+                    == Some(false)
+        });
+        assert!(internal, "relative JS/TS imports should resolve internally");
     }
 }

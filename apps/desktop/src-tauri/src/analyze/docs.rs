@@ -1,7 +1,14 @@
 use super::models::ExtractedEntity;
 use serde_json::{json, Map, Value};
 
-const DOCUMENT_KINDS: &[&str] = &["function", "method", "class", "django_model", "module"];
+const DOCUMENT_KINDS: &[&str] = &[
+    "function",
+    "method",
+    "class",
+    "django_model",
+    "module",
+    "variable",
+];
 
 pub fn should_document(kind: &str) -> bool {
     DOCUMENT_KINDS.contains(&kind)
