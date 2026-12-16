@@ -155,8 +155,9 @@ export function Sidebar({
                     disabled={busy}
                     onClick={() => {
                       setWorkspaceOpen(false);
-                      if (!active) void onSwitchWorkspace(item);
-                      else onChange("home");
+                      // Always open/focus the tab — including the already-active
+                      // workspace after its tab was closed.
+                      void onSwitchWorkspace(item);
                     }}
                   >
                     <span className="workspace-popover-copy">
