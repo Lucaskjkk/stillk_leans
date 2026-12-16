@@ -24,7 +24,6 @@ export function WelcomeView({ onStart }: Props) {
           <span className="title">stillk-lens · welcome</span>
         </div>
 
-<<<<<<< HEAD
         <div className="onboarding-body welcome-body">
           <motion.div
             className="logo-row welcome-brand"
@@ -34,14 +33,6 @@ export function WelcomeView({ onStart }: Props) {
           >
             <div className="brand-mark brand-mark-logo welcome-logo">
               <BrandLogo size={72} />
-=======
-        <div className="onboarding-body">
-          <div className="logo-row">
-            <div className="brand-mark">SL</div>
-            <div>
-              <strong>Stillk Lens</strong>
-              <div className="muted">open source minded · local-first</div>
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
             </div>
             <strong>Stillk Lens</strong>
           </motion.div>
@@ -55,7 +46,6 @@ export function WelcomeView({ onStart }: Props) {
             <span className="accent">mais nítido</span>
           </motion.h2>
 
-<<<<<<< HEAD
           <motion.div
             className="welcome-actions"
             initial={{ opacity: 0, y: 16 }}
@@ -71,39 +61,6 @@ export function WelcomeView({ onStart }: Props) {
               <ArrowRight size={22} />
             </button>
           </motion.div>
-=======
-          <div className="repo-drop">
-            <strong>Começa local. Escala depois.</strong>
-            <p className="muted">
-              Workspace → até 2 pessoas → repos → grafo, docs e impacto.
-            </p>
-          </div>
-
-          <ul className="onboarding-steps">
-            <li>
-              <span className="step-num">01</span>
-              <Users size={14} color="var(--accent)" />
-              Criar workspace local
-            </li>
-            <li>
-              <span className="step-num">02</span>
-              <Lock size={14} color="var(--accent)" />
-              Convidar até 2 pessoas
-            </li>
-            <li>
-              <span className="step-num">03</span>
-              <ScanSearch size={14} color="var(--accent)" />
-              Abrir repos e analisar
-            </li>
-          </ul>
-
-          <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={onStart}>
-              Começar
-              <ArrowRight size={15} />
-            </button>
-          </div>
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
         </div>
       </motion.div>
     </div>

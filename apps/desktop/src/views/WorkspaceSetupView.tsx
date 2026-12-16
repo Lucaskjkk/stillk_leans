@@ -85,12 +85,6 @@ export function WorkspaceSetupView({
             </div>
             <div>
               <strong>Novo workspace</strong>
-<<<<<<< HEAD
-=======
-              <div className="muted">
-                perfil + max 2 convites
-              </div>
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
             </div>
           </div>
 

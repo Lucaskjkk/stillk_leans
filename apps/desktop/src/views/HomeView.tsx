@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
-<<<<<<< HEAD
 import {
   ChevronRight,
   FolderGit2,
@@ -12,10 +11,6 @@ import {
 import { ProviderIcon } from "../components/ProviderIcons";
 import { parseRemoteRepo } from "../lib/api";
 import type { Project, RemoteRepo, Workspace } from "../lib/types";
-=======
-import { Plus, Trash2 } from "lucide-react";
-import type { Project, Workspace } from "../lib/types";
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
 
 type Props = {
   workspace: Workspace;
@@ -212,7 +207,6 @@ export function HomeView({
       >
         <div>
           <p className="page-kicker">workspace / {workspace.name}</p>
-<<<<<<< HEAD
           <h2>Repositórios</h2>
         </div>
         <div className="actions">
@@ -234,65 +228,14 @@ export function HomeView({
               Remoto
             </button>
           ) : null}
-=======
-          <h2>
-            Repositórios <span className="accent">locais</span>
-          </h2>
-          <p className="page-copy">
-            Pastas no seu disco, análise estática, sem sync automático de
-            source. Abra um repo e o Lens monta o mapa.
-          </p>
-          <div className="meta-chips">
-            <span className="meta-text">
-              {workspace.members.length === 0
-                ? "só você"
-                : `${workspace.members.length}/2 membros`}
-            </span>
-            <span className="meta-dot" aria-hidden>
-              ·
-            </span>
-            <span className="meta-text">
-              {projects.length}{" "}
-              {projects.length === 1 ? "projeto" : "projetos"}
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onAdd}
-          disabled={busy}
-        >
-          <Plus size={15} />
-          Abrir repositório
-        </button>
-      </motion.div>
-
-      {projects.length === 0 ? (
-        <motion.div
-          className="empty-state"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <h3>Nenhum repositório ainda</h3>
-          <p>
-            Abra uma pasta com código Python/Django para gerar grafo, docs e
-            análise de impacto.
-          </p>
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
           <button
             type="button"
             className="btn btn-primary"
             onClick={onAdd}
             disabled={busy}
           >
-<<<<<<< HEAD
             <FolderGit2 size={15} />
             Abrir pasta
-=======
-            <Plus size={15} />
-            Escolher pasta
->>>>>>> 4d478f3 (refactor(desktop): atualizar tipografia e simplificar o design da interface do usuário)
           </button>
         </div>
       </motion.div>
@@ -445,13 +388,20 @@ export function HomeView({
                 tabIndex={0}
               >
                 <div className="project-name">
-                  <strong title={project.name}>{project.name}</strong>
+                  <div className="project-icon">
+                    <FolderGit2 size={14} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <strong title={project.name}>{project.name}</strong>
+                    <div className="sub">local · git/fs</div>
+                  </div>
                 </div>
                 <span className="project-path" title={project.root_path}>
                   {shortPath(project.root_path)}
                 </span>
                 <span className={`status-pill${analyzed ? " ok" : ""}`}>
-                  {analyzed ? "Analisado" : "Pendente"}
+                  <span className="pulse" />
+                  {analyzed ? "analisado" : "pendente"}
                 </span>
                 <div
                   className="row-actions actions"
