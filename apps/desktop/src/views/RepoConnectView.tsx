@@ -102,7 +102,7 @@ export function RepoConnectView({
     if (busyLocal || titleDraft) return;
     setBusyLocal(true);
     try {
-      let next = repos;
+      const next = repos;
       if (url.trim()) {
         const parsed = await parseCandidate(repos, url);
         if (!parsed) return;
