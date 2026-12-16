@@ -8,9 +8,9 @@ from pathlib import Path
 from stillk_engine.analyzers.models import (
     ExtractedEdge,
     ExtractedEntity,
-    entity_id as _eid,
-    relative_path as _rel,
 )
+from stillk_engine.analyzers.models import entity_id as _eid
+from stillk_engine.analyzers.models import relative_path as _rel
 
 
 def analyze_python_file(

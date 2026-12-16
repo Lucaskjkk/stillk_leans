@@ -8,7 +8,12 @@ from pathlib import Path
 from stillk_engine.analyzers.go_ast import analyze_go_file, analyze_go_mod_deps
 from stillk_engine.analyzers.models import ExtractedEntity
 from stillk_engine.analyzers.python_ast import analyze_python_file
-from stillk_engine.core.fs import LANGUAGE_BY_SUFFIX, detect_languages, ensure_within_root, iter_source_files
+from stillk_engine.core.fs import (
+    LANGUAGE_BY_SUFFIX,
+    detect_languages,
+    ensure_within_root,
+    iter_source_files,
+)
 from stillk_engine.documentation.structural import document_entity
 from stillk_engine.graph.builder import build_graph
 
@@ -43,9 +48,7 @@ def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -
         if lang == "python":
             file_entities, file_edges = analyze_python_file(root, path)
         elif lang == "go":
-            file_entities, file_edges = analyze_go_file(
-                root, path, module_path=module_path
-            )
+            file_entities, file_edges = analyze_go_file(root, path, module_path=module_path)
         else:
             # Detected for language counts; analyzers land language-by-language.
             continue
@@ -83,9 +86,7 @@ def analyze_project(root_path: str, *, exclude_paths: list[str] | None = None) -
                 edge.payload["external"] = False
         resolved_edges.append(edge)
 
-    documents = [
-        document_entity(e) for e in entities if e.kind in DOCUMENT_KINDS
-    ]
+    documents = [document_entity(e) for e in entities if e.kind in DOCUMENT_KINDS]
     graph = build_graph(entities, resolved_edges)
     run_id = str(uuid.uuid4())
 

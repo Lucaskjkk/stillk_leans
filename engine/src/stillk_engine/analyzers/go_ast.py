@@ -22,9 +22,7 @@ _FUNC_RE = re.compile(
     r"(?P<name>[A-Za-z_]\w*)\s*"
     r"\((?P<params>[^)]*)\)"
 )
-_TYPE_RE = re.compile(
-    r"(?m)^type\s+(?P<name>[A-Za-z_]\w*)\s+(?P<kind>struct|interface)\b"
-)
+_TYPE_RE = re.compile(r"(?m)^type\s+(?P<name>[A-Za-z_]\w*)\s+(?P<kind>struct|interface)\b")
 _TYPE_ALIAS_RE = re.compile(
     r"(?m)^type\s+(?P<name>[A-Za-z_]\w*)\s+(?P<underlying>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)"
 )
