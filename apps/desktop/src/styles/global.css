@@ -486,6 +486,40 @@ a {
   cursor: default;
 }
 
+.sidebar-empty-prompt {
+  margin: 0.85rem 0.55rem;
+  line-height: 1.45;
+}
+
+.workspace-unselected {
+  max-width: 420px;
+  margin: 2.5rem auto 0;
+  text-align: center;
+}
+
+.workspace-unselected-kicker {
+  margin: 0 0 0.45rem;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.workspace-unselected h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.workspace-unselected p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .sidebar-scroll {
   flex: 1;
   min-height: 0;

@@ -94,6 +94,8 @@ function App() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [openWorkspaceIds, setOpenWorkspaceIds] = useState<string[]>([]);
+  const openWorkspaceIdsRef = useRef<string[]>([]);
+  openWorkspaceIdsRef.current = openWorkspaceIds;
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -154,6 +156,7 @@ function App() {
 
   const runProject = useCallback(
     async (p: Project) => {
+      if (openWorkspaceIdsRef.current.length === 0) return;
       setProject(p);
       setView("overview");
       setBusy(true);
@@ -166,14 +169,18 @@ function App() {
           postgresDsn: cfg.postgres_dsn,
           postgresSchema: cfg.postgres_schema,
         });
+        if (openWorkspaceIdsRef.current.length === 0) return;
         setAnalysis(result);
         const list = await refreshProjects();
+        if (openWorkspaceIdsRef.current.length === 0) return;
         const updated = list.find((item) => item.id === p.id) || p;
         setProject(updated);
         const history = await listImpactReports(p.id);
+        if (openWorkspaceIdsRef.current.length === 0) return;
         setImpactHistory(history);
         setImpact(history[0] ?? null);
       } catch (e) {
+        if (openWorkspaceIdsRef.current.length === 0) return;
         setError(String(e));
       } finally {
         setBusy(false);
@@ -183,15 +190,18 @@ function App() {
   );
 
   const selectProject = async (p: Project) => {
+    if (openWorkspaceIdsRef.current.length === 0) return;
     setProject(p);
     setError(null);
     setView("overview");
     try {
       const latest = await loadAnalysis(p);
+      if (openWorkspaceIdsRef.current.length === 0) return;
       if (!latest && !p.last_analyzed_at) {
         await runProject(p);
       }
     } catch (e) {
+      if (openWorkspaceIdsRef.current.length === 0) return;
       setError(String(e));
     }
   };
@@ -359,6 +369,15 @@ function App() {
     setOpenWorkspaceIds(nextIds);
     if (fallback) {
       void switchWorkspace(fallback);
+      return;
+    }
+    if (closingActive || nextIds.length === 0) {
+      setProject(null);
+      setAnalysis(null);
+      setImpact(null);
+      setImpactHistory([]);
+      setForceRemoteForm(false);
+      setView("home");
     }
   };
 
@@ -395,21 +414,21 @@ function App() {
   };
 
   const onSaveWorkspace = async (name: string) => {
-    if (!workspace) return;
+    if (!workspace || openWorkspaceIdsRef.current.length === 0) return;
     const ws = await updateWorkspace(workspace.id, name);
     setWorkspace(ws);
     setWorkspaces(await listWorkspaces());
   };
 
   const onAddMember = async (email: string) => {
-    if (!workspace) return;
+    if (!workspace || openWorkspaceIdsRef.current.length === 0) return;
     const ws = await addWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
     setWorkspaces(await listWorkspaces());
   };
 
   const onRemoveMember = async (email: string) => {
-    if (!workspace) return;
+    if (!workspace || openWorkspaceIdsRef.current.length === 0) return;
     const ws = await removeWorkspaceMember(workspace.id, email);
     setWorkspace(ws);
     setWorkspaces(await listWorkspaces());
@@ -526,6 +545,7 @@ function App() {
   const openWorkspaces = openWorkspaceIds
     .map((id) => workspaces.find((item) => item.id === id))
     .filter((item): item is Workspace => Boolean(item));
+  const workspaceFocused = openWorkspaces.length > 0;
 
   return (
     <div className="app-root">
@@ -543,6 +563,7 @@ function App() {
           profile={profile}
           workspace={workspace}
           workspaces={workspaces}
+          workspaceFocused={workspaceFocused}
           projects={projects}
           selectedId={project?.id ?? null}
           onSelectProject={selectProject}
@@ -566,7 +587,7 @@ function App() {
             onClose={closeWorkspaceTab}
             busy={busy}
           />
-          {showWorkbench && project ? (
+          {workspaceFocused && showWorkbench && project ? (
             <WorkbenchTabs
               view={view}
               projectName={project.name}
@@ -576,8 +597,16 @@ function App() {
           ) : (
             <header className="topbar">
               <div>
-                <h1>{titles[view].title}</h1>
-                <p>{titles[view].subtitle}</p>
+                <h1>
+                  {workspaceFocused || view === "settings"
+                    ? titles[view].title
+                    : "Workspace"}
+                </h1>
+                <p>
+                  {workspaceFocused || view === "settings"
+                    ? titles[view].subtitle
+                    : "Selecione um workspace na sidebar para começar"}
+                </p>
               </div>
             </header>
           )}
@@ -585,13 +614,29 @@ function App() {
             <AnimatePresence mode="wait">
               <motion.div
                 className="view-frame"
-                key={`${workspace.id}:${view}`}
+                key={
+                  view === "settings"
+                    ? "settings"
+                    : workspaceFocused
+                      ? `${workspace.id}:${view}`
+                      : "workspace-unselected"
+                }
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.22 }}
               >
-                {view === "home" ? (
+                {!workspaceFocused && view !== "settings" ? (
+                  <div className="workspace-unselected">
+                    <p className="workspace-unselected-kicker">Workspace</p>
+                    <h2>Nenhum workspace selecionado</h2>
+                    <p>
+                      Abra o menu no topo da sidebar e escolha um workspace
+                      para ver projetos e começar.
+                    </p>
+                  </div>
+                ) : null}
+                {workspaceFocused && view === "home" ? (
                   <HomeView
                     workspace={workspace}
                     projects={projects}
@@ -604,7 +649,7 @@ function App() {
                     busy={busy}
                   />
                 ) : null}
-                {view === "overview" ? (
+                {workspaceFocused && view === "overview" ? (
                   <OverviewView
                     project={project}
                     analysis={analysis}
@@ -614,11 +659,13 @@ function App() {
                     error={error}
                   />
                 ) : null}
-                {view === "graph" ? (
+                {workspaceFocused && view === "graph" ? (
                   <DependencyGraph analysis={analysis} busy={busy} />
                 ) : null}
-                {view === "docs" ? <DocsView analysis={analysis} /> : null}
-                {view === "impact" ? (
+                {workspaceFocused && view === "docs" ? (
+                  <DocsView analysis={analysis} />
+                ) : null}
+                {workspaceFocused && view === "impact" ? (
                   <ImpactView
                     project={project}
                     report={impact}
@@ -628,14 +675,14 @@ function App() {
                     error={error}
                   />
                 ) : null}
-                {view === "database" ? (
+                {workspaceFocused && view === "database" ? (
                   <DatabaseView analysis={analysis} />
                 ) : null}
                 {view === "settings" ? (
                   <SettingsView
                     profile={profile}
-                    workspace={workspace}
-                    project={project}
+                    workspace={workspaceFocused ? workspace : null}
+                    project={workspaceFocused ? project : null}
                     onSaveProfile={onSaveProfile}
                     onSaveWorkspace={onSaveWorkspace}
                     onAddMember={onAddMember}

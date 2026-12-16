@@ -24,6 +24,7 @@ type Props = {
   profile: Profile | null;
   workspace: Workspace;
   workspaces: Workspace[];
+  workspaceFocused: boolean;
   projects: Project[];
   selectedId: string | null;
   onSelectProject: (project: Project) => void;
@@ -61,6 +62,7 @@ export function Sidebar({
   profile,
   workspace,
   workspaces,
+  workspaceFocused,
   projects,
   selectedId,
   onSelectProject,
@@ -130,7 +132,11 @@ export function Sidebar({
             <BrandLogo variant="mark" size={28} />
           </div>
           <div className="sidebar-workspace-meta">
-            <strong title={workspace.name}>{workspace.name}</strong>
+            <strong
+              title={workspaceFocused ? workspace.name : "Selecionar workspace"}
+            >
+              {workspaceFocused ? workspace.name : "Selecionar workspace"}
+            </strong>
             <span>Workspace</span>
           </div>
           <ChevronDown
@@ -144,7 +150,7 @@ export function Sidebar({
             <p className="workspace-popover-label">Workspaces</p>
             <div className="workspace-popover-list">
               {workspaces.map((item) => {
-                const active = item.id === workspace.id;
+                const active = workspaceFocused && item.id === workspace.id;
                 return (
                   <button
                     key={item.id}
@@ -192,141 +198,149 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-scroll">
-        <div className="sidebar-section">
-          <div className="sidebar-section-head">
-            <button
-              type="button"
-              className="sidebar-section-toggle"
-              onClick={() => setCollectionsOpen((v) => !v)}
-            >
-              <ChevronDown
-                size={14}
-                className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
-              />
-              <span>Collections</span>
-              <span className="sidebar-count">{projects.length}</span>
-            </button>
-            <button
-              type="button"
-              className="sidebar-section-add"
-              aria-label="Abrir pasta"
-              title="Abrir pasta"
-              onClick={onAddProject}
-              disabled={busy}
-            >
-              <Plus size={14} />
-            </button>
-          </div>
+        {workspaceFocused ? (
+          <>
+            <div className="sidebar-section">
+              <div className="sidebar-section-head">
+                <button
+                  type="button"
+                  className="sidebar-section-toggle"
+                  onClick={() => setCollectionsOpen((v) => !v)}
+                >
+                  <ChevronDown
+                    size={14}
+                    className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
+                  />
+                  <span>Collections</span>
+                  <span className="sidebar-count">{projects.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className="sidebar-section-add"
+                  aria-label="Abrir pasta"
+                  title="Abrir pasta"
+                  onClick={onAddProject}
+                  disabled={busy}
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
 
-          {collectionsOpen ? (
-            <div className="sidebar-collection">
-              {projects.length === 0 ? (
-                <p className="sidebar-empty">Nenhum repositório local</p>
-              ) : (
-                projects.map((project) => {
-                  const active = selectedId === project.id;
-                  return (
-                    <div
-                      key={project.id}
-                      className={`sidebar-item${active ? " active" : ""}`}
-                    >
-                      <button
-                        type="button"
-                        className="sidebar-item-main"
-                        onClick={() => onSelectProject(project)}
-                        title={project.root_path}
-                      >
-                        <FolderGit2 size={14} className="sidebar-item-icon" />
-                        <span className="sidebar-item-copy">
-                          <strong>{project.name}</strong>
-                          <span>{shortPath(project.root_path)}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className="sidebar-item-action"
-                        aria-label={`Remover ${project.name}`}
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPendingDelete({ kind: "project", project });
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  );
-                })
-              )}
+              {collectionsOpen ? (
+                <div className="sidebar-collection">
+                  {projects.length === 0 ? (
+                    <p className="sidebar-empty">Nenhum repositório local</p>
+                  ) : (
+                    projects.map((project) => {
+                      const active = selectedId === project.id;
+                      return (
+                        <div
+                          key={project.id}
+                          className={`sidebar-item${active ? " active" : ""}`}
+                        >
+                          <button
+                            type="button"
+                            className="sidebar-item-main"
+                            onClick={() => onSelectProject(project)}
+                            title={project.root_path}
+                          >
+                            <FolderGit2 size={14} className="sidebar-item-icon" />
+                            <span className="sidebar-item-copy">
+                              <strong>{project.name}</strong>
+                              <span>{shortPath(project.root_path)}</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="sidebar-item-action"
+                            aria-label={`Remover ${project.name}`}
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingDelete({ kind: "project", project });
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
 
-        <div className="sidebar-section">
-          <div className="sidebar-section-head">
-            <button
-              type="button"
-              className="sidebar-section-toggle"
-              onClick={() => setRemotesOpen((v) => !v)}
-            >
-              <ChevronDown
-                size={14}
-                className={`sidebar-chevron${remotesOpen ? "" : " collapsed"}`}
-              />
-              <span>Remotos</span>
-              <span className="sidebar-count">{remoteRepos.length}</span>
-            </button>
-            {onAddRemote ? (
-              <button
-                type="button"
-                className="sidebar-section-add"
-                aria-label="Conectar remoto"
-                title="Conectar remoto"
-                onClick={onAddRemote}
-                disabled={busy}
-              >
-                <Plus size={14} />
-              </button>
-            ) : null}
-          </div>
+            <div className="sidebar-section">
+              <div className="sidebar-section-head">
+                <button
+                  type="button"
+                  className="sidebar-section-toggle"
+                  onClick={() => setRemotesOpen((v) => !v)}
+                >
+                  <ChevronDown
+                    size={14}
+                    className={`sidebar-chevron${remotesOpen ? "" : " collapsed"}`}
+                  />
+                  <span>Remotos</span>
+                  <span className="sidebar-count">{remoteRepos.length}</span>
+                </button>
+                {onAddRemote ? (
+                  <button
+                    type="button"
+                    className="sidebar-section-add"
+                    aria-label="Conectar remoto"
+                    title="Conectar remoto"
+                    onClick={onAddRemote}
+                    disabled={busy}
+                  >
+                    <Plus size={14} />
+                  </button>
+                ) : null}
+              </div>
 
-          {remotesOpen ? (
-            <div className="sidebar-collection">
-              {remoteRepos.length === 0 ? (
-                <p className="sidebar-empty">Nenhum remoto conectado</p>
-              ) : (
-                remoteRepos.map((repo) => (
-                  <div key={repo.id} className="sidebar-item">
-                    <div className="sidebar-item-main static">
-                      <span className="sidebar-item-icon remote">
-                        <ProviderIcon provider={repo.provider} size={14} />
-                      </span>
-                      <span className="sidebar-item-copy">
-                        <strong>{remoteTitle(repo)}</strong>
-                        <span>
-                          {repo.owner}/{repo.name}
-                        </span>
-                      </span>
-                    </div>
-                    {onRemoveRemote ? (
-                      <button
-                        type="button"
-                        className="sidebar-item-action"
-                        aria-label={`Remover ${remoteTitle(repo)}`}
-                        disabled={busy}
-                        onClick={() =>
-                          setPendingDelete({ kind: "remote", repo })
-                        }
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    ) : null}
-                  </div>
-                ))
-              )}
+              {remotesOpen ? (
+                <div className="sidebar-collection">
+                  {remoteRepos.length === 0 ? (
+                    <p className="sidebar-empty">Nenhum remoto conectado</p>
+                  ) : (
+                    remoteRepos.map((repo) => (
+                      <div key={repo.id} className="sidebar-item">
+                        <div className="sidebar-item-main static">
+                          <span className="sidebar-item-icon remote">
+                            <ProviderIcon provider={repo.provider} size={14} />
+                          </span>
+                          <span className="sidebar-item-copy">
+                            <strong>{remoteTitle(repo)}</strong>
+                            <span>
+                              {repo.owner}/{repo.name}
+                            </span>
+                          </span>
+                        </div>
+                        {onRemoveRemote ? (
+                          <button
+                            type="button"
+                            className="sidebar-item-action"
+                            aria-label={`Remover ${remoteTitle(repo)}`}
+                            disabled={busy}
+                            onClick={() =>
+                              setPendingDelete({ kind: "remote", repo })
+                            }
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        ) : null}
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
+          </>
+        ) : (
+          <p className="sidebar-empty sidebar-empty-prompt">
+            Escolha um workspace acima para ver collections e remotos.
+          </p>
+        )}
       </div>
 
       {createPortal(
@@ -403,7 +417,9 @@ export function Sidebar({
           <span className="account-avatar">{initials(profileLabel)}</span>
           <span className="account-meta">
             <strong title={profileLabel}>{profileLabel}</strong>
-            <span title={workspace.name}>{workspace.name}</span>
+            <span title={workspaceFocused ? workspace.name : "Sem workspace"}>
+              {workspaceFocused ? workspace.name : "Sem workspace"}
+            </span>
           </span>
         </button>
       </div>
