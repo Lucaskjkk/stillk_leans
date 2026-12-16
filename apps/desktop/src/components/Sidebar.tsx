@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
@@ -327,45 +328,51 @@ export function Sidebar({
         </div>
       </div>
 
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={confirmTitle}
-        description={confirmDescription}
-        confirmLabel={
-          pendingDelete?.kind === "remote" ? "Remover" : "Excluir"
-        }
-        busy={busy}
-        onCancel={() => {
-          if (!busy) setPendingDelete(null);
-        }}
-        onConfirm={() => {
-          if (!pendingDelete) return;
-          if (pendingDelete.kind === "project") {
-            onDeleteProject(pendingDelete.project);
-          } else {
-            onRemoveRemote?.(pendingDelete.repo);
+      {createPortal(
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title={confirmTitle}
+          description={confirmDescription}
+          confirmLabel={
+            pendingDelete?.kind === "remote" ? "Remover" : "Excluir"
           }
-          setPendingDelete(null);
-        }}
-      />
+          busy={busy}
+          onCancel={() => {
+            if (!busy) setPendingDelete(null);
+          }}
+          onConfirm={() => {
+            if (!pendingDelete) return;
+            if (pendingDelete.kind === "project") {
+              onDeleteProject(pendingDelete.project);
+            } else {
+              onRemoveRemote?.(pendingDelete.repo);
+            }
+            setPendingDelete(null);
+          }}
+        />,
+        document.body,
+      )}
 
-      <ProjectTitleDialog
-        open={creatingWorkspace}
-        suggestedTitle=""
-        heading="Novo workspace"
-        description="Crie outro workspace local para organizar collections e remotos."
-        fieldLabel="Nome"
-        placeholder="ex.: axis, client-a"
-        confirmLabel="Criar"
-        busy={busy}
-        onCancel={() => {
-          if (!busy) setCreatingWorkspace(false);
-        }}
-        onConfirm={(name) => {
-          setCreatingWorkspace(false);
-          void onCreateWorkspace(name);
-        }}
-      />
+      {createPortal(
+        <ProjectTitleDialog
+          open={creatingWorkspace}
+          suggestedTitle=""
+          heading="Novo workspace"
+          description="Crie outro workspace local para organizar collections e remotos."
+          fieldLabel="Nome"
+          placeholder="ex.: axis, client-a"
+          confirmLabel="Criar"
+          busy={busy}
+          onCancel={() => {
+            if (!busy) setCreatingWorkspace(false);
+          }}
+          onConfirm={(name) => {
+            setCreatingWorkspace(false);
+            void onCreateWorkspace(name);
+          }}
+        />,
+        document.body,
+      )}
 
       <div className="account-footer" ref={accountRef}>
         {accountOpen ? (
