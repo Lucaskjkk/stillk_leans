@@ -76,6 +76,7 @@ mod tests {
         assert!(names.contains("Stack"));
         assert!(names.contains("NewUser"));
         assert!(names.contains("ApplyDiscount"));
+        assert!(names.contains("MapValues"));
         assert!(names.contains("main"));
         let user = entities
             .iter()
@@ -87,6 +88,18 @@ mod tests {
         let start = user.get("line_start").and_then(|v| v.as_u64()).unwrap();
         let end = user.get("line_end").and_then(|v| v.as_u64()).unwrap();
         assert!(end > start);
+        let map_values = entities
+            .iter()
+            .find(|e| e.get("name").and_then(|v| v.as_str()) == Some("MapValues"))
+            .expect("MapValues");
+        assert!(
+            map_values.get("line_end").and_then(|v| v.as_u64()).unwrap()
+                > map_values
+                    .get("line_start")
+                    .and_then(|v| v.as_u64())
+                    .unwrap(),
+            "MapValues body should be found despite return type"
+        );
         let langs = result
             .get("languages")
             .and_then(|v| v.get("languages"))

@@ -28,7 +28,9 @@ fn def_head_re() -> &'static Regex {
 
 fn import_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?m)^(?:from\s+([A-Za-z0-9_.]+)\s+)?import\s+(.+)$").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"(?m)^[ \t]*(?:from\s+([A-Za-z0-9_.]+)\s+)?import\s+(.+)$").unwrap()
+    })
 }
 
 fn ident_re() -> &'static Regex {
@@ -219,7 +221,9 @@ pub fn analyze_python_file(
         });
     }
 
-    let mut class_ranges: Vec<(usize, String, String, u32)> = Vec::new();
+    // indent, full qname, id, start_line, end_line (inclusive)
+    let mut class_ranges: Vec<(usize, String, String, u32, u32)> = Vec::new();
+    let mut class_stack: Vec<(usize, String)> = Vec::new();
     for caps in class_re().captures_iter(&source) {
         let indent = caps.name("indent").map(|m| m.as_str()).unwrap_or("");
         let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
@@ -230,7 +234,16 @@ pub fn analyze_python_file(
             .filter(|s| !s.is_empty())
             .collect();
         let lineno = line_at(&source, caps.get(0).map(|m| m.start()).unwrap_or(0));
-        let qname = format!("{module_qname}.{name}");
+        let indent_len = indent.chars().count();
+        while class_stack.last().is_some_and(|(ci, _)| *ci >= indent_len) {
+            class_stack.pop();
+        }
+        let nested: Vec<&str> = class_stack
+            .iter()
+            .map(|(_, n)| n.as_str())
+            .chain(std::iter::once(name))
+            .collect();
+        let qname = format!("{module_qname}.{}", nested.join("."));
         let class_id = entity_id(&["class", &rel, &qname]);
         let is_django = bases
             .iter()
@@ -245,14 +258,15 @@ pub fn analyze_python_file(
         if !docstring.is_empty() {
             pairs.push(("docstring", json!(docstring)));
         }
+        let end_line = block_end_line(&source, lineno, indent_len);
         entities.push(ExtractedEntity {
             id: class_id.clone(),
             kind: kind.into(),
             name: name.to_string(),
-            qualified_name: qname,
+            qualified_name: qname.clone(),
             file_path: rel.clone(),
             line_start: lineno,
-            line_end: lineno,
+            line_end: end_line,
             language: "python".into(),
             payload: payload_with(&pairs),
         });
@@ -263,7 +277,8 @@ pub fn analyze_python_file(
             edge_type: "contains".into(),
             payload: Default::default(),
         });
-        class_ranges.push((indent.chars().count(), name.to_string(), class_id, lineno));
+        class_ranges.push((indent_len, qname, class_id, lineno, end_line));
+        class_stack.push((indent_len, name.to_string()));
     }
 
     for caps in def_head_re().captures_iter(&source) {
@@ -283,33 +298,18 @@ pub fn analyze_python_file(
         let owner = class_ranges
             .iter()
             .rev()
-            .find(|(ci, _, _, cl)| *ci < indent_len && *cl <= lineno)
-            .map(|(_, n, _, _)| n.clone());
+            .find(|(ci, _, _, start, end)| *ci < indent_len && lineno >= *start && lineno <= *end);
         let kind = if owner.is_some() {
             "method"
         } else {
             "function"
         };
-        let qname = match &owner {
-            Some(o) => format!("{module_qname}.{o}.{name}"),
+        let qname = match owner {
+            Some((_, class_qname, _, _, _)) => format!("{class_qname}.{name}"),
             None => format!("{module_qname}.{name}"),
         };
         let fn_id = entity_id(&[kind, &rel, &qname]);
-        let args: Vec<String> = params
-            .split(',')
-            .map(|p| {
-                p.trim()
-                    .split(':')
-                    .next()
-                    .unwrap_or("")
-                    .split('=')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string()
-            })
-            .filter(|a| !a.is_empty() && a != "self" && a != "cls" && !a.starts_with('*'))
-            .collect();
+        let args = split_python_params(params);
         let docstring = extract_docstring(&source, colon + 1).unwrap_or_default();
         let mut pairs = vec![("args", json!(args))];
         if !docstring.is_empty() {
@@ -327,13 +327,7 @@ pub fn analyze_python_file(
             payload: payload_with(&pairs),
         });
         let parent_id = owner
-            .as_ref()
-            .and_then(|o| {
-                class_ranges
-                    .iter()
-                    .find(|(_, n, _, _)| n == o)
-                    .map(|(_, _, id, _)| id.clone())
-            })
+            .map(|(_, _, id, _, _)| id.clone())
             .unwrap_or_else(|| module_id.clone());
         edges.push(ExtractedEdge {
             id: entity_id(&["contains", &parent_id, &fn_id]),
@@ -388,6 +382,64 @@ pub fn analyze_python_file(
     Ok((entities, edges))
 }
 
+fn block_end_line(source: &str, start_line: u32, indent_len: usize) -> u32 {
+    let mut line_no = 0u32;
+    let mut end = start_line;
+    for line in source.lines() {
+        line_no += 1;
+        if line_no <= start_line {
+            continue;
+        }
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            end = line_no;
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        if indent <= indent_len {
+            break;
+        }
+        end = line_no;
+    }
+    end
+}
+
+fn split_python_params(params: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0usize;
+    let bytes = params.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        match b as char {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&params[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start <= params.len() {
+        parts.push(&params[start..]);
+    }
+    parts
+        .into_iter()
+        .map(|p| {
+            p.trim()
+                .split(':')
+                .next()
+                .unwrap_or("")
+                .split('=')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        })
+        .filter(|a| !a.is_empty() && a != "self" && a != "cls" && !a.starts_with('*'))
+        .collect()
+}
+
 fn body_slice(source: &str, start: usize, parent_indent: usize) -> &str {
     let rest = &source[start.min(source.len())..];
     let mut offset = 0usize;
@@ -395,11 +447,8 @@ fn body_slice(source: &str, start: usize, parent_indent: usize) -> &str {
         let trimmed = line.trim_start_matches([' ', '\t']);
         if !trimmed.is_empty() && trimmed != "\n" {
             let indent = line.len() - trimmed.len();
-            if indent <= parent_indent
-                && (trimmed.starts_with("def ")
-                    || trimmed.starts_with("async def ")
-                    || trimmed.starts_with("class "))
-            {
+            // End the body at any same-or-lower indent statement (not only def/class).
+            if indent <= parent_indent {
                 return &rest[..offset];
             }
         }

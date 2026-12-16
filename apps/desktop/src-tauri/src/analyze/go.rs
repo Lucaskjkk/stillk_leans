@@ -184,6 +184,116 @@ fn find_opening_brace(source: &str, mut index: usize) -> Option<usize> {
     None
 }
 
+fn toplevel_decl_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(func|type|var|const|import|package)\b").unwrap())
+}
+
+/// Find the opening `{` of a func body after the parameter list, skipping
+/// result types such as `*User`, `map[string]int`, or `interface{}`.
+fn find_body_brace(source: &str, mut pos: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let n = bytes.len();
+    while pos < n {
+        while pos < n && matches!(bytes[pos] as char, ' ' | '\t' | '\r') {
+            pos += 1;
+        }
+        if pos >= n {
+            return None;
+        }
+        let ch = bytes[pos] as char;
+        if ch == '\n' {
+            let mut j = pos + 1;
+            while j < n && matches!(bytes[j] as char, ' ' | '\t') {
+                j += 1;
+            }
+            if j < n && toplevel_decl_re().is_match(&source[j..]) {
+                return None;
+            }
+            pos = j;
+            continue;
+        }
+        if ch == ';' {
+            return None;
+        }
+        if ch == '/' && pos + 1 < n {
+            let nxt = bytes[pos + 1] as char;
+            if nxt == '/' {
+                while pos < n && bytes[pos] as char != '\n' {
+                    pos += 1;
+                }
+                continue;
+            }
+            if nxt == '*' {
+                pos += 2;
+                while pos + 1 < n {
+                    if bytes[pos] as char == '*' && bytes[pos + 1] as char == '/' {
+                        pos += 2;
+                        break;
+                    }
+                    pos += 1;
+                }
+                continue;
+            }
+        }
+        if source[pos..].starts_with("interface") || source[pos..].starts_with("struct") {
+            let keyword = if source[pos..].starts_with("interface") {
+                "interface"
+            } else {
+                "struct"
+            };
+            pos += keyword.len();
+            while pos < n && matches!(bytes[pos] as char, ' ' | '\t') {
+                pos += 1;
+            }
+            if pos < n && bytes[pos] as char == '{' {
+                pos = balanced_close(source, pos, '{', '}')
+                    .map(|i| i + 1)
+                    .unwrap_or(pos + 1);
+            }
+            continue;
+        }
+        if ch == '{' {
+            return Some(pos);
+        }
+        if matches!(ch, '"' | '\'' | '`') {
+            let quote = ch;
+            pos += 1;
+            while pos < n {
+                if bytes[pos] as char == '\\' {
+                    pos += 2;
+                    continue;
+                }
+                if bytes[pos] as char == quote {
+                    pos += 1;
+                    break;
+                }
+                pos += 1;
+            }
+            continue;
+        }
+        if matches!(ch, '(' | '[') {
+            let closer = if ch == '(' { ')' } else { ']' };
+            pos = balanced_close(source, pos, ch, closer)
+                .map(|i| i + 1)
+                .unwrap_or(n);
+            continue;
+        }
+        pos += 1;
+    }
+    None
+}
+
+fn type_def_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?m)^type\s+(?P<name>[A-Za-z_]\w*)(?:\[[^\]]+\])?\s+(?P<alias>=\s*)?(?P<underlying>\S.*?)\s*$",
+        )
+        .unwrap()
+    })
+}
+
 fn parse_go_mod(directory: &Path) -> (Option<String>, Vec<String>, bool) {
     let path = directory.join("go.mod");
     if path.is_symlink() {
@@ -643,27 +753,67 @@ pub fn analyze_go_file(
             .and_then(|b| balanced_close(&source, b, '{', '}'))
             .map(|i| line_at(&source, i))
             .unwrap_or(lineno);
-        let qname = format!("{pkg_qname}.{name}");
-        let type_id = entity_id(&["class", &rel, &qname]);
-        type_ids.insert(name.to_string(), type_id.clone());
-        entities.push(ExtractedEntity {
-            id: type_id.clone(),
-            kind: "class".into(),
-            name: name.to_string(),
-            qualified_name: qname,
-            file_path: rel.clone(),
-            line_start: lineno,
-            line_end: end,
-            language: "go".into(),
-            payload: payload_with(&[("go_kind", json!(kind))]),
-        });
-        edges.push(ExtractedEdge {
-            id: entity_id(&["contains", &module_id, &type_id]),
-            from_id: module_id.clone(),
-            to_id: type_id,
-            edge_type: "contains".into(),
-            payload: Default::default(),
-        });
+        add_type_entity(
+            &mut entities,
+            &mut edges,
+            &mut type_ids,
+            &module_id,
+            &pkg_qname,
+            &rel,
+            name,
+            lineno,
+            end,
+            kind,
+            None,
+        );
+    }
+
+    for caps in type_def_re().captures_iter(&source) {
+        let start = caps.get(0).map(|m| m.start()).unwrap_or(0);
+        if blocked.iter().any(|(a, b)| start >= *a && start < *b) {
+            continue;
+        }
+        let name = caps.name("name").map(|m| m.as_str()).unwrap_or("");
+        if type_ids.contains_key(name) {
+            continue;
+        }
+        let underlying = caps
+            .name("underlying")
+            .map(|m| m.as_str().trim())
+            .unwrap_or("");
+        let is_alias = caps.name("alias").is_some();
+        if struct_or_interface_re().is_match(underlying) && !is_alias {
+            continue;
+        }
+        let go_kind = if is_alias { "alias" } else { "defined" };
+        let lineno = line_at(&source, start);
+        let mut end_line = lineno;
+        if struct_or_interface_re().is_match(underlying) {
+            let kind_word = if underlying.starts_with("struct") {
+                "struct"
+            } else {
+                "interface"
+            };
+            let under_start = caps.name("underlying").map(|m| m.start()).unwrap_or(start);
+            if let Some(brace) = find_opening_brace(&source, under_start + kind_word.len()) {
+                if let Some(close) = balanced_close(&source, brace, '{', '}') {
+                    end_line = line_at(&source, close);
+                }
+            }
+        }
+        add_type_entity(
+            &mut entities,
+            &mut edges,
+            &mut type_ids,
+            &module_id,
+            &pkg_qname,
+            &rel,
+            name,
+            lineno,
+            end_line,
+            go_kind,
+            Some(underlying),
+        );
     }
 
     for caps in func_head_re().captures_iter(&source) {
@@ -692,7 +842,7 @@ pub fn analyze_go_file(
             None => format!("{pkg_qname}.{name}"),
         };
         let fn_id = entity_id(&[kind, &rel, &qname]);
-        let body_start = find_opening_brace(&source, close + 1);
+        let body_start = find_body_brace(&source, close + 1);
         let (end, body) = if let Some(b) = body_start {
             let end_idx = balanced_close(&source, b, '{', '}').unwrap_or(b);
             (line_at(&source, end_idx), &source[b..=end_idx])
