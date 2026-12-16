@@ -92,6 +92,20 @@ def test_impact_finds_preco_usages() -> None:
     assert "preco" in report["summary"]
 
 
+def test_analyze_skips_go_mod_symlink_into_denied_file(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    secrets = project / "secrets"
+    secrets.mkdir(parents=True)
+    (secrets / ".env").write_text("SECRET=1\nmodule leak.example\n", encoding="utf-8")
+    (project / "main.go").write_text("package main\n\nfunc main() {}\n", encoding="utf-8")
+    (project / "go.mod").symlink_to(secrets / ".env")
+
+    result = analyze_project(str(project))
+    external = {e["qualified_name"] for e in result["entities"] if e["kind"] == "external_module"}
+    assert "leak.example" not in external
+    assert not any(e["file_path"] == "go.mod" for e in result["entities"])
+
+
 def test_impact_finds_go_name_usages() -> None:
     analysis = analyze_project(str(GO_FIXTURE))
     report = impact_query(

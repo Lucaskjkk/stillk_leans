@@ -12,6 +12,7 @@ from stillk_engine.analyzers.models import (
     relative_path,
 )
 from stillk_engine.core.deny import is_denied_dir
+from stillk_engine.core.fs import is_safe_project_file
 
 _PACKAGE_RE = re.compile(r"(?m)^package\s+([A-Za-z_]\w*)\b")
 _IMPORT_ALIAS = r"(?:([A-Za-z_]\w*|\.|_)\s+)?"
@@ -251,9 +252,15 @@ def _strip_comments(source: str) -> str:
     return "".join(out)
 
 
-def parse_go_mod(directory: Path) -> tuple[str | None, list[str]]:
+def parse_go_mod(
+    directory: Path,
+    *,
+    project_root: Path | None = None,
+) -> tuple[str | None, list[str]]:
     path = directory / "go.mod"
     if not path.is_file():
+        return None, []
+    if project_root is not None and not is_safe_project_file(project_root, path):
         return None, []
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -288,7 +295,7 @@ def module_dir_for_file(root: Path, file_path: Path) -> Path | None:
     root_resolved = root.resolve()
     current = file_path.parent.resolve()
     while True:
-        module, _ = parse_go_mod(current)
+        module, _ = parse_go_mod(current, project_root=root_resolved)
         if module:
             return current
         if current == root_resolved:
@@ -306,7 +313,7 @@ def module_path_for_file(root: Path, file_path: Path) -> str | None:
     directory = module_dir_for_file(root, file_path)
     if directory is None:
         return None
-    module, _ = parse_go_mod(directory)
+    module, _ = parse_go_mod(directory, project_root=root)
     return module
 
 
@@ -591,6 +598,8 @@ def analyze_go_file(
     *,
     module_path: str | None = None,
 ) -> tuple[list[ExtractedEntity], list[ExtractedEdge]]:
+    if not is_safe_project_file(root, path):
+        return [], []
     rel = relative_path(root, path)
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
@@ -599,7 +608,7 @@ def analyze_go_file(
 
     module_dir = module_dir_for_file(root, path)
     if module_path is None and module_dir is not None:
-        module_path, _ = parse_go_mod(module_dir)
+        module_path, _ = parse_go_mod(module_dir, project_root=root)
     elif module_path is None:
         module_path = module_path_for_file(root, path)
 
@@ -845,8 +854,10 @@ def analyze_go_mod_deps(
         mod_rel = relative_path(root, mod_path)
         if any(mod_rel == ex or mod_rel.startswith(ex.rstrip("/") + "/") for ex in exclude):
             continue
+        if not is_safe_project_file(root, mod_path):
+            continue
         directory = mod_path.parent
-        module_path, deps = parse_go_mod(directory)
+        module_path, deps = parse_go_mod(directory, project_root=root)
         if directory.resolve() == root.resolve():
             root_module = module_path
         if not module_path and not deps:
@@ -891,5 +902,5 @@ def analyze_go_mod_deps(
             )
 
     if root_module is None:
-        root_module, _ = parse_go_mod(root)
+        root_module, _ = parse_go_mod(root, project_root=root)
     return entities, edges, root_module
