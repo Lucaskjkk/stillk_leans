@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   FolderGit2,
-  Link2,
   Plus,
   Settings,
   Trash2,
@@ -90,18 +89,30 @@ export function Sidebar({
 
       <div className="sidebar-scroll">
         <div className="sidebar-section">
-          <button
-            type="button"
-            className="sidebar-section-head"
-            onClick={() => setCollectionsOpen((v) => !v)}
-          >
-            <ChevronDown
-              size={14}
-              className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
-            />
-            <span>Collections</span>
-            <span className="sidebar-count">{projects.length}</span>
-          </button>
+          <div className="sidebar-section-head">
+            <button
+              type="button"
+              className="sidebar-section-toggle"
+              onClick={() => setCollectionsOpen((v) => !v)}
+            >
+              <ChevronDown
+                size={14}
+                className={`sidebar-chevron${collectionsOpen ? "" : " collapsed"}`}
+              />
+              <span>Collections</span>
+              <span className="sidebar-count">{projects.length}</span>
+            </button>
+            <button
+              type="button"
+              className="sidebar-section-add"
+              aria-label="Abrir pasta"
+              title="Abrir pasta"
+              onClick={onAddProject}
+              disabled={busy}
+            >
+              <Plus size={14} />
+            </button>
+          </div>
 
           {collectionsOpen ? (
             <div className="sidebar-collection">
@@ -143,33 +154,37 @@ export function Sidebar({
                   );
                 })
               )}
-
-              <button
-                type="button"
-                className="sidebar-add"
-                onClick={onAddProject}
-                disabled={busy}
-              >
-                <Plus size={14} />
-                Abrir pasta
-              </button>
             </div>
           ) : null}
         </div>
 
         <div className="sidebar-section">
-          <button
-            type="button"
-            className="sidebar-section-head"
-            onClick={() => setRemotesOpen((v) => !v)}
-          >
-            <ChevronDown
-              size={14}
-              className={`sidebar-chevron${remotesOpen ? "" : " collapsed"}`}
-            />
-            <span>Remotos</span>
-            <span className="sidebar-count">{remoteRepos.length}</span>
-          </button>
+          <div className="sidebar-section-head">
+            <button
+              type="button"
+              className="sidebar-section-toggle"
+              onClick={() => setRemotesOpen((v) => !v)}
+            >
+              <ChevronDown
+                size={14}
+                className={`sidebar-chevron${remotesOpen ? "" : " collapsed"}`}
+              />
+              <span>Remotos</span>
+              <span className="sidebar-count">{remoteRepos.length}</span>
+            </button>
+            {onAddRemote ? (
+              <button
+                type="button"
+                className="sidebar-section-add"
+                aria-label="Conectar remoto"
+                title="Conectar remoto"
+                onClick={onAddRemote}
+                disabled={busy}
+              >
+                <Plus size={14} />
+              </button>
+            ) : null}
+          </div>
 
           {remotesOpen ? (
             <div className="sidebar-collection">
@@ -203,18 +218,6 @@ export function Sidebar({
                   </div>
                 ))
               )}
-
-              {onAddRemote ? (
-                <button
-                  type="button"
-                  className="sidebar-add"
-                  onClick={onAddRemote}
-                  disabled={busy}
-                >
-                  <Link2 size={14} />
-                  Conectar remoto
-                </button>
-              ) : null}
             </div>
           ) : null}
         </div>
