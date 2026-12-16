@@ -47,7 +47,12 @@ export function WorkspaceTabs({
                 disabled={busy}
                 title={`Fechar ${item.name}`}
                 aria-label={`Fechar ${item.name}`}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
                 onClick={(event) => {
+                  event.preventDefault();
                   event.stopPropagation();
                   onClose(item);
                 }}

@@ -349,11 +349,16 @@ function App() {
     const index = openWorkspaceIds.indexOf(target.id);
     if (index < 0) return;
     const nextIds = openWorkspaceIds.filter((id) => id !== target.id);
+    const closingActive = workspace?.id === target.id;
+    const fallbackId = closingActive
+      ? (nextIds[Math.max(0, index - 1)] ?? nextIds[0] ?? null)
+      : null;
+    const fallback = fallbackId
+      ? workspaces.find((item) => item.id === fallbackId) ?? null
+      : null;
     setOpenWorkspaceIds(nextIds);
-    if (workspace?.id === target.id && nextIds.length > 0) {
-      const fallbackId = nextIds[Math.max(0, index - 1)] ?? nextIds[0];
-      const fallback = workspaces.find((item) => item.id === fallbackId);
-      if (fallback) void switchWorkspace(fallback);
+    if (fallback) {
+      void switchWorkspace(fallback);
     }
   };
 
