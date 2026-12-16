@@ -53,13 +53,17 @@ def iter_source_files(root: Path, *, max_files: int = 5000) -> Iterator[Path]:
     for path in root.rglob("*"):
         if not path.is_file():
             continue
+        # Analyze the real tree only — symlinks create duplicate identities
+        # (lexical vs resolved) and can point at denied targets.
+        if path.is_symlink():
+            continue
         if any(is_denied_dir(part) for part in path.relative_to(root).parts[:-1]):
             continue
         if is_denied_file(path):
             continue
         if path.suffix.lower() not in LANGUAGE_BY_SUFFIX:
             continue
-        # Followed symlink targets must also stay inside root / deny policy.
+        # Resolved targets must also stay inside root / deny policy.
         if not is_safe_project_file(root, path):
             continue
         yield path

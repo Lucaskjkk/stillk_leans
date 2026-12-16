@@ -256,16 +256,26 @@ def parse_go_mod(
     directory: Path,
     *,
     project_root: Path | None = None,
-) -> tuple[str | None, list[str]]:
+) -> tuple[str | None, list[str], bool]:
+    """Parse go.mod.
+
+    Returns ``(module, deps, blocked)``. ``blocked`` is True when a go.mod
+    exists but is unsafe/unreadable — callers must not walk past that directory
+    to a parent module.
+    """
     path = directory / "go.mod"
+    if not path.is_file() and not path.is_symlink():
+        return None, [], False
+    if path.is_symlink() or (
+        project_root is not None and not is_safe_project_file(project_root, path)
+    ):
+        return None, [], True
     if not path.is_file():
-        return None, []
-    if project_root is not None and not is_safe_project_file(project_root, path):
-        return None, []
+        return None, [], False
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return None, []
+        return None, [], True
     module_match = _GO_MOD_MODULE_RE.search(text)
     module = module_match.group(1) if module_match else None
     deps: list[str] = []
@@ -287,7 +297,7 @@ def parse_go_mod(
             match = _GO_MOD_REQUIRE_RE.match(stripped[len("require ") :])
             if match:
                 deps.append(match.group(1))
-    return module, deps
+    return module, deps, False
 
 
 def module_dir_for_file(root: Path, file_path: Path) -> Path | None:
@@ -295,7 +305,10 @@ def module_dir_for_file(root: Path, file_path: Path) -> Path | None:
     root_resolved = root.resolve()
     current = file_path.parent.resolve()
     while True:
-        module, _ = parse_go_mod(current, project_root=root_resolved)
+        module, _, blocked = parse_go_mod(current, project_root=root_resolved)
+        if blocked:
+            # Nested go.mod is present but unsafe — do not inherit the parent.
+            return None
         if module:
             return current
         if current == root_resolved:
@@ -313,7 +326,9 @@ def module_path_for_file(root: Path, file_path: Path) -> str | None:
     directory = module_dir_for_file(root, file_path)
     if directory is None:
         return None
-    module, _ = parse_go_mod(directory, project_root=root)
+    module, _, blocked = parse_go_mod(directory, project_root=root)
+    if blocked:
+        return None
     return module
 
 
@@ -610,7 +625,9 @@ def analyze_go_file(
 
     module_dir = module_dir_for_file(root, path)
     if module_path is None and module_dir is not None:
-        module_path, _ = parse_go_mod(module_dir, project_root=root)
+        module_path, _, blocked = parse_go_mod(module_dir, project_root=root)
+        if blocked:
+            module_path = None
     elif module_path is None:
         module_path = module_path_for_file(root, path)
 
@@ -858,6 +875,8 @@ def analyze_go_mod_deps(
     mod_files.sort(key=lambda p: len(p.relative_to(root).parts))
 
     for mod_path in mod_files:
+        if mod_path.is_symlink():
+            continue
         rel_parts = mod_path.relative_to(root).parts
         if any(is_denied_dir(part) for part in rel_parts[:-1]):
             continue
@@ -867,7 +886,9 @@ def analyze_go_mod_deps(
         if not is_safe_project_file(root, mod_path):
             continue
         directory = mod_path.parent
-        module_path, deps = parse_go_mod(directory, project_root=root)
+        module_path, deps, blocked = parse_go_mod(directory, project_root=root)
+        if blocked:
+            continue
         if directory.resolve() == root.resolve():
             root_module = module_path
         if not module_path and not deps:
@@ -912,5 +933,7 @@ def analyze_go_mod_deps(
             )
 
     if root_module is None:
-        root_module, _ = parse_go_mod(root, project_root=root)
+        root_module, _, blocked = parse_go_mod(root, project_root=root)
+        if blocked:
+            root_module = None
     return entities, edges, root_module
