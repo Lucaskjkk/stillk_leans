@@ -392,16 +392,96 @@ pub fn analyze_python_file(
     Ok((entities, edges))
 }
 
+fn scan_python_line_depths(
+    line: &str,
+    triple: &mut Option<&'static str>,
+    paren: &mut i32,
+    brack: &mut i32,
+    brace: &mut i32,
+) {
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if !line.is_char_boundary(i) {
+            i += 1;
+            continue;
+        }
+        if let Some(q) = *triple {
+            if line[i..].starts_with(q) {
+                *triple = None;
+                i += q.len();
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        let ch = bytes[i] as char;
+        if ch == '#' {
+            break;
+        }
+        if line[i..].starts_with("\"\"\"") {
+            *triple = Some("\"\"\"");
+            i += 3;
+            continue;
+        }
+        if line[i..].starts_with("'''") {
+            *triple = Some("'''");
+            i += 3;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            let quote = ch;
+            i += 1;
+            while i < bytes.len() {
+                if !line.is_char_boundary(i) {
+                    i += 1;
+                    continue;
+                }
+                if bytes[i] as char == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] as char == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        match ch {
+            '(' => *paren += 1,
+            ')' => *paren = (*paren - 1).max(0),
+            '[' => *brack += 1,
+            ']' => *brack = (*brack - 1).max(0),
+            '{' => *brace += 1,
+            '}' => *brace = (*brace - 1).max(0),
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
 fn block_end_line(source: &str, start_line: u32, indent_len: usize) -> u32 {
     let mut line_no = 0u32;
     let mut end = start_line;
+    let mut triple: Option<&'static str> = None;
+    let mut paren = 0i32;
+    let mut brack = 0i32;
+    let mut brace = 0i32;
     for line in source.lines() {
         line_no += 1;
-        if line_no <= start_line {
+        if line_no < start_line {
             continue;
         }
+        // Include the header line so open bases/`(` state carries into the body.
+        scan_python_line_depths(line, &mut triple, &mut paren, &mut brack, &mut brace);
+        if line_no == start_line {
+            continue;
+        }
+        let in_continuation = triple.is_some() || paren > 0 || brack > 0 || brace > 0;
         let trimmed = line.trim_start_matches([' ', '\t']);
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        if trimmed.is_empty() || trimmed.starts_with('#') || in_continuation {
             end = line_no;
             continue;
         }
