@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { AnalysisResult } from "../lib/types";
 import { DependencyGraph } from "./DependencyGraph";
 
@@ -55,6 +55,8 @@ const analysis = {
 } as AnalysisResult;
 
 describe("DependencyGraph", () => {
+  afterEach(() => cleanup());
+
   it("opens the file and shows the function inside", () => {
     render(<DependencyGraph analysis={analysis} />);
     expect(screen.getByText("prices.ts")).toBeTruthy();
@@ -67,5 +69,38 @@ describe("DependencyGraph", () => {
 
     fireEvent.click(screen.getAllByText("applyDiscount")[0]);
     expect(screen.getByText(/Nenhum outro símbolo do projeto depende desse nome/i)).toBeTruthy();
+  });
+
+  it("switches the map to another language tab", () => {
+    render(
+      <DependencyGraph
+        analysis={{
+          ...analysis,
+          languages: { languages: ["typescript", "python"] },
+          entities: [
+            ...analysis.entities,
+            {
+              id: "py",
+              kind: "module",
+              name: "billing",
+              qualified_name: "billing",
+              file_path: "billing.py",
+              line_start: 1,
+              line_end: 4,
+              language: "python",
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: /TypeScript/i })).toBeTruthy();
+    expect(screen.getByText("prices.ts")).toBeTruthy();
+    expect(screen.queryByText("billing.py")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Python/i }));
+
+    expect(screen.getByText("billing.py")).toBeTruthy();
+    expect(screen.queryByText("prices.ts")).toBeNull();
   });
 });

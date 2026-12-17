@@ -14,6 +14,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import {
   buildArchitectureMap,
+  languagesInMap,
   sceneFor,
   type NoteItem,
   type SceneNode,
@@ -64,7 +65,14 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
   const [query, setQuery] = useState("");
   const [focusFile, setFocusFile] = useState<string | null>(null);
   const [focusSymbol, setFocusSymbol] = useState<string | null>(null);
+  const [language, setLanguage] = useState<string | null>(null);
   const map = useMemo(() => buildArchitectureMap(analysis), [analysis]);
+  const languages = useMemo(
+    () => languagesInMap(map, analysis?.languages?.languages ?? []),
+    [map, analysis],
+  );
+  const activeLanguage =
+    languages.find((item) => item.id === language)?.id ?? languages[0]?.id ?? null;
   const scene = useMemo(
     () =>
       sceneFor(map, {
@@ -72,8 +80,9 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
         focusSymbol: compact ? null : focusSymbol,
         query: compact ? "" : query,
         limit: compact ? 8 : 36,
+        language: compact ? null : activeLanguage,
       }),
-    [map, compact, focusFile, focusSymbol, query],
+    [map, compact, focusFile, focusSymbol, query, activeLanguage],
   );
 
   const flow = useMemo(() => {
@@ -173,6 +182,28 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
 
   return (
     <div className={`graph-wrap arch-map${compact ? " compact" : ""}`}>
+      {!compact && languages.length > 0 ? (
+        <div className="arch-languages" role="tablist" aria-label="Linguagens">
+          {languages.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={item.id === activeLanguage}
+              className={item.id === activeLanguage ? "active" : ""}
+              onClick={() => {
+                setLanguage(item.id);
+                setFocusFile(null);
+                setFocusSymbol(null);
+                setQuery("");
+              }}
+            >
+              {item.title}
+              <span>{item.fileCount}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {!compact ? (
         <div className="arch-toolbar">
           <div className="arch-crumbs">
@@ -218,14 +249,16 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
       ) : null}
       {!compact && !focusFile ? (
         <p className="arch-hint">
-          Cada cartão é um arquivo. A linha diz quem importa quem. Clique para abrir funções, classes e o que elas fazem.
+          {languages.find((item) => item.id === activeLanguage)?.fileCount === 0
+            ? "Essa linguagem aparece no projeto, mas nenhum arquivo dela entrou no mapa."
+            : "Cada cartão é um arquivo desta linguagem. A linha diz quem importa quem. Clique para abrir o que tem dentro."}
           {scene.hiddenCount > 0
             ? ` Mostrando ${scene.nodes.length} de ${scene.nodes.length + scene.hiddenCount}.`
             : ""}
         </p>
       ) : null}
       <ReactFlow
-        key={`${compact ? "c" : "f"}:${focusFile ?? ""}:${focusSymbol ?? ""}:${query}`}
+        key={`${compact ? "c" : "f"}:${activeLanguage ?? ""}:${focusFile ?? ""}:${focusSymbol ?? ""}:${query}`}
         nodes={flow.nodes}
         edges={flow.edges}
         nodeTypes={nodeTypes}
