@@ -29,6 +29,7 @@ import {
   getLatestAnalysis,
   getProfile,
   listImpactReports,
+  listPendingRepos,
   listProjects,
   listWorkspaces,
   removeWorkspaceMember,
@@ -41,6 +42,7 @@ import {
 } from "./lib/api";
 import { migrateLegacyOnboarding } from "./lib/auth";
 import { projectForRemote, remoteTitle } from "./lib/remoteProject";
+import { projectInWorkspace, projectsInWorkspace } from "./lib/workspaceScope";
 import type {
   AnalysisResult,
   AuthSession,
@@ -98,6 +100,12 @@ function App() {
   const [openWorkspaceIds, setOpenWorkspaceIds] = useState<string[]>([]);
   const openWorkspaceIdsRef = useRef<string[]>([]);
   openWorkspaceIdsRef.current = openWorkspaceIds;
+  const workspaceEpoch = useRef(0);
+  const activeWorkspaceIdRef = useRef<string | null>(null);
+  const selectionByWorkspace = useRef<Record<string, string>>({});
+  const workspaceStillCurrent = (epoch: number, workspaceId: string | null) =>
+    workspaceEpoch.current === epoch &&
+    activeWorkspaceIdRef.current === workspaceId;
   const [view, setView] = useState<ViewId>("home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
@@ -113,7 +121,10 @@ function App() {
   } | null>(null);
 
   const refreshProjects = useCallback(async () => {
-    const list = await listProjects();
+    const epoch = workspaceEpoch.current;
+    const wsId = activeWorkspaceIdRef.current;
+    const list = projectsInWorkspace(await listProjects(), wsId);
+    if (!workspaceStillCurrent(epoch, wsId)) return list;
     setProjects(list);
     return list;
   }, []);
@@ -126,10 +137,11 @@ function App() {
         setAuth(boot.auth);
         setRemoteRepos(boot.pendingRepos);
         setWorkspace(boot.workspace);
+        activeWorkspaceIdRef.current = boot.workspace?.id ?? null;
         setWorkspaces(boot.workspaces ?? []);
         setOpenWorkspaceIds(boot.workspace ? [boot.workspace.id] : []);
         setProfile(boot.profile);
-        setProjects(boot.projects);
+        setProjects(projectsInWorkspace(boot.projects, boot.workspace?.id));
         setOnboarding((boot.onboarding as OnboardingStep) || "welcome");
       } catch (e) {
         setError(String(e));
@@ -140,9 +152,17 @@ function App() {
   }, []);
 
   const loadAnalysis = useCallback(async (p: Project) => {
+    const epoch = workspaceEpoch.current;
+    const wsId = activeWorkspaceIdRef.current;
     const latest = await getLatestAnalysis(p.id);
-    setAnalysis(latest);
     const history = await listImpactReports(p.id);
+    if (
+      !workspaceStillCurrent(epoch, wsId) ||
+      p.workspace_id !== wsId
+    ) {
+      return latest;
+    }
+    setAnalysis(latest);
     setImpactHistory(history);
     setImpact(history[0] ?? null);
     return latest;
@@ -158,7 +178,11 @@ function App() {
 
   const runProject = useCallback(
     async (p: Project) => {
+      const wsId = activeWorkspaceIdRef.current;
+      const epoch = workspaceEpoch.current;
+      if (!wsId || p.workspace_id !== wsId) return;
       if (openWorkspaceIdsRef.current.length === 0) return;
+      selectionByWorkspace.current[wsId] = p.id;
       setProject(p);
       setView("overview");
       setBusy(true);
@@ -171,39 +195,46 @@ function App() {
           postgresDsn: cfg.postgres_dsn,
           postgresSchema: cfg.postgres_schema,
         });
-        if (openWorkspaceIdsRef.current.length === 0) return;
+        if (!workspaceStillCurrent(epoch, wsId)) return;
         setAnalysis(result);
         const list = await refreshProjects();
-        if (openWorkspaceIdsRef.current.length === 0) return;
-        const updated = list.find((item) => item.id === p.id) || p;
+        if (!workspaceStillCurrent(epoch, wsId)) return;
+        const updated = list.find(
+          (item) => item.id === p.id && item.workspace_id === wsId,
+        );
+        if (!updated) return;
         setProject(updated);
         const history = await listImpactReports(p.id);
-        if (openWorkspaceIdsRef.current.length === 0) return;
+        if (!workspaceStillCurrent(epoch, wsId)) return;
         setImpactHistory(history);
         setImpact(history[0] ?? null);
       } catch (e) {
-        if (openWorkspaceIdsRef.current.length === 0) return;
+        if (!workspaceStillCurrent(epoch, wsId)) return;
         setError(String(e));
       } finally {
-        setBusy(false);
+        if (workspaceStillCurrent(epoch, wsId)) setBusy(false);
       }
     },
     [projectSettings, refreshProjects],
   );
 
   const selectProject = async (p: Project) => {
+    const wsId = activeWorkspaceIdRef.current;
+    const epoch = workspaceEpoch.current;
+    if (!wsId || p.workspace_id !== wsId) return;
     if (openWorkspaceIdsRef.current.length === 0) return;
+    selectionByWorkspace.current[wsId] = p.id;
     setProject(p);
     setError(null);
     setView("overview");
     try {
       const latest = await loadAnalysis(p);
-      if (openWorkspaceIdsRef.current.length === 0) return;
+      if (!workspaceStillCurrent(epoch, wsId)) return;
       if (!latest && !p.last_analyzed_at) {
         await runProject(p);
       }
     } catch (e) {
-      if (openWorkspaceIdsRef.current.length === 0) return;
+      if (!workspaceStillCurrent(epoch, wsId)) return;
       setError(String(e));
     }
   };
@@ -251,6 +282,9 @@ function App() {
     try {
       await deleteProject(p.id);
       if (project?.id === p.id) {
+        if (p.workspace_id && selectionByWorkspace.current[p.workspace_id] === p.id) {
+          delete selectionByWorkspace.current[p.workspace_id];
+        }
         setProject(null);
         setAnalysis(null);
         setView("home");
@@ -269,27 +303,32 @@ function App() {
   };
 
   const onImpact = async (target: string, changeKind: string) => {
-    if (!project) return;
+    if (!project || project.workspace_id !== activeWorkspaceIdRef.current) return;
+    const epoch = workspaceEpoch.current;
+    const wsId = activeWorkspaceIdRef.current;
+    const current = project;
     setBusy(true);
     setError(null);
     try {
       const report = await runImpact({
-        projectId: project.id,
-        rootPath: project.root_path,
+        projectId: current.id,
+        rootPath: current.root_path,
         targetQualifiedName: target,
         changeKind,
       });
+      if (!workspaceStillCurrent(epoch, wsId)) return;
       setImpact(report);
-      setImpactHistory(await listImpactReports(project.id));
+      setImpactHistory(await listImpactReports(current.id));
     } catch (e) {
+      if (!workspaceStillCurrent(epoch, wsId)) return;
       setError(String(e));
     } finally {
-      setBusy(false);
+      if (workspaceStillCurrent(epoch, wsId)) setBusy(false);
     }
   };
 
   const onSaveSettings = async (next: ProjectSettings) => {
-    if (!project) return;
+    if (!project || project.workspace_id !== activeWorkspaceIdRef.current) return;
     let prev: Record<string, unknown> = {};
     try {
       prev = JSON.parse(project.settings_json || "{}") as Record<string, unknown>;
@@ -299,7 +338,11 @@ function App() {
     const settingsJson = JSON.stringify({ ...prev, ...next });
     await updateProjectSettings(project.id, settingsJson);
     const list = await refreshProjects();
-    const updated = list.find((p) => p.id === project.id);
+    const updated = list.find(
+      (item) =>
+        item.id === project.id &&
+        item.workspace_id === activeWorkspaceIdRef.current,
+    );
     if (updated) setProject(updated);
   };
 
@@ -312,17 +355,24 @@ function App() {
     setBusy(true);
     setError(null);
     try {
+      const epoch = ++workspaceEpoch.current;
       const ws = await createWorkspace({
         name: args.workspaceName,
         memberEmails: args.emails,
         profileName: args.profileName,
         profileEmail: args.profileEmail,
       });
+      if (workspaceEpoch.current !== epoch) return;
       const me = await getProfile();
+      activeWorkspaceIdRef.current = ws.id;
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
       setOpenWorkspaceIds([ws.id]);
       setProfile(me);
+      setProject(null);
+      setAnalysis(null);
+      setImpact(null);
+      setImpactHistory([]);
       setOnboarding("ready");
       setView("home");
       for (const repo of remoteReposRef.current) {
@@ -340,29 +390,54 @@ function App() {
     setOpenWorkspaceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
+  const rememberSelection = () => {
+    const currentId = activeWorkspaceIdRef.current;
+    if (!currentId || !project || project.workspace_id !== currentId) return;
+    selectionByWorkspace.current[currentId] = project.id;
+  };
+
   const switchWorkspace = async (next: Workspace) => {
     openWorkspaceTab(next.id);
     if (workspace?.id === next.id) {
       setView("home");
       return;
     }
-    setBusy(true);
+    rememberSelection();
+    const epoch = ++workspaceEpoch.current;
+    activeWorkspaceIdRef.current = next.id;
+    setWorkspace(next);
+    setProjects((prev) => projectsInWorkspace(prev, next.id));
+    setProject(null);
+    setAnalysis(null);
+    setImpact(null);
+    setImpactHistory([]);
+    setRemoteRepos([]);
+    setForceRemoteForm(false);
+    setPendingLocal(null);
     setError(null);
+    setView("home");
+    setBusy(true);
     try {
       const ws = await setActiveWorkspace(next.id);
+      if (!workspaceStillCurrent(epoch, next.id)) return;
+      activeWorkspaceIdRef.current = ws.id;
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
-      setProject(null);
-      setAnalysis(null);
-      setImpact(null);
-      setImpactHistory([]);
-      setForceRemoteForm(false);
-      setView("home");
-      await refreshProjects();
+      if (!workspaceStillCurrent(epoch, ws.id)) return;
+      const list = await refreshProjects();
+      const repos = await listPendingRepos();
+      if (!workspaceStillCurrent(epoch, ws.id)) return;
+      setRemoteRepos(repos);
+      const rememberedId = selectionByWorkspace.current[ws.id];
+      const remembered = rememberedId
+        ? list.find((item) => item.id === rememberedId)
+        : undefined;
+      if (remembered) await selectProject(remembered);
     } catch (e) {
+      if (!workspaceStillCurrent(epoch, next.id)) return;
       setError(String(e));
     } finally {
-      setBusy(false);
+      if (workspaceStillCurrent(epoch, next.id)) setBusy(false);
     }
   };
 
@@ -393,29 +468,39 @@ function App() {
   };
 
   const addWorkspaceFromSidebar = async (name: string) => {
+    rememberSelection();
+    const epoch = ++workspaceEpoch.current;
     setBusy(true);
     setError(null);
+    setProject(null);
+    setAnalysis(null);
+    setImpact(null);
+    setImpactHistory([]);
+    setRemoteRepos([]);
+    setProjects([]);
+    setForceRemoteForm(false);
+    setView("home");
     try {
       const ws = await createWorkspace({
         name,
         memberEmails: [],
       });
+      if (workspaceEpoch.current !== epoch) return;
+      activeWorkspaceIdRef.current = ws.id;
       setWorkspace(ws);
       setWorkspaces(await listWorkspaces());
       setOpenWorkspaceIds((prev) =>
         prev.includes(ws.id) ? prev : [...prev, ws.id],
       );
-      setProject(null);
-      setAnalysis(null);
-      setImpact(null);
-      setImpactHistory([]);
-      setForceRemoteForm(false);
-      setView("home");
+      const repos = await listPendingRepos();
+      if (!workspaceStillCurrent(epoch, ws.id)) return;
+      setRemoteRepos(repos);
       await refreshProjects();
     } catch (e) {
+      if (workspaceEpoch.current !== epoch) return;
       setError(String(e));
     } finally {
-      setBusy(false);
+      if (workspaceEpoch.current === epoch) setBusy(false);
     }
   };
 
@@ -534,20 +619,30 @@ function App() {
     );
   }
 
-  const showWorkbench = Boolean(project) && view !== "home" && view !== "settings";
+  const scopedProjects = projectsInWorkspace(projects, workspace?.id);
+  const scopedProject = projectInWorkspace(project, workspace?.id);
+  const scopedAnalysis = scopedProject ? analysis : null;
+  const showWorkbench =
+    Boolean(scopedProject) && view !== "home" && view !== "settings";
 
   const openRemoteProject = async (repo: RemoteRepo) => {
-    if (!workspace || openWorkspaceIdsRef.current.length === 0) return;
-    const list = await listProjects();
+    const wsId = activeWorkspaceIdRef.current;
+    const epoch = workspaceEpoch.current;
+    if (!wsId || openWorkspaceIdsRef.current.length === 0) return;
+    const list = projectsInWorkspace(await listProjects(), wsId);
     let match = projectForRemote(list, repo);
     if (!match) {
-      match = await createProject(remoteTitle(repo), repo.url, workspace.id);
+      match = await createProject(remoteTitle(repo), repo.url, wsId);
+      if (!workspaceStillCurrent(epoch, wsId)) return;
       await refreshProjects();
     }
-    if (match) await selectProject(match);
+    if (!workspaceStillCurrent(epoch, wsId) || match.workspace_id !== wsId) return;
+    await selectProject(match);
   };
 
   const persistRemote = async (repo: RemoteRepo) => {
+    const wsId = activeWorkspaceIdRef.current;
+    const epoch = workspaceEpoch.current;
     const next = [
       ...remoteReposRef.current.filter((r) => r.id !== repo.id),
       repo,
@@ -555,15 +650,12 @@ function App() {
     remoteReposRef.current = next;
     setRemoteRepos(next);
     await savePendingRepos(next);
-    if (workspace && openWorkspaceIdsRef.current.length > 0) {
-      const created = await createProject(
-        remoteTitle(repo),
-        repo.url,
-        workspace.id,
-      );
-      await refreshProjects();
-      await selectProject(created);
-    }
+    if (!workspaceStillCurrent(epoch, wsId) || !wsId) return;
+    if (openWorkspaceIdsRef.current.length === 0) return;
+    const created = await createProject(remoteTitle(repo), repo.url, wsId);
+    if (!workspaceStillCurrent(epoch, wsId) || created.workspace_id !== wsId) return;
+    await refreshProjects();
+    await selectProject(created);
   };
 
   const dropRemote = async (repo: RemoteRepo) => {
@@ -571,7 +663,10 @@ function App() {
     remoteReposRef.current = next;
     setRemoteRepos(next);
     await savePendingRepos(next);
-    const list = await listProjects();
+    const list = projectsInWorkspace(
+      await listProjects(),
+      activeWorkspaceIdRef.current,
+    );
     const match = projectForRemote(list, repo);
     if (match) await removeProject(match);
   };
@@ -598,8 +693,8 @@ function App() {
           workspace={workspace}
           workspaces={workspaces}
           workspaceFocused={workspaceFocused}
-          projects={projects}
-          selectedId={project?.id ?? null}
+          projects={scopedProjects}
+          selectedId={scopedProject?.id ?? null}
           onSelectProject={selectProject}
           onAddProject={addProject}
           onDeleteProject={removeProject}
@@ -624,10 +719,10 @@ function App() {
             onClose={closeWorkspaceTab}
             busy={busy}
           />
-          {workspaceFocused && showWorkbench && project ? (
+          {workspaceFocused && showWorkbench && scopedProject ? (
             <WorkbenchTabs
               view={view}
-              projectName={project.name}
+              projectName={scopedProject.name}
               onChange={setView}
               disabled={busy}
             />
@@ -674,7 +769,7 @@ function App() {
                 {workspaceFocused && view === "home" ? (
                   <HomeView
                     workspace={workspace}
-                    projects={projects}
+                    projects={scopedProjects}
                     remoteRepos={remoteRepos}
                     onAdd={addProject}
                     onAddRemote={persistRemote}
@@ -689,8 +784,8 @@ function App() {
                 ) : null}
                 {workspaceFocused && view === "overview" ? (
                   <OverviewView
-                    project={project}
-                    analysis={analysis}
+                    project={scopedProject}
+                    analysis={scopedAnalysis}
                     busy={busy}
                     onAnalyze={onAnalyze}
                     onNavigate={setView}
@@ -698,17 +793,17 @@ function App() {
                   />
                 ) : null}
                 {workspaceFocused && view === "graph" ? (
-                  <DependencyGraph analysis={analysis} busy={busy} />
+                  <DependencyGraph analysis={scopedAnalysis} busy={busy} />
                 ) : null}
                 {workspaceFocused && view === "docs" ? (
-                  <DocsView analysis={analysis} />
+                  <DocsView analysis={scopedAnalysis} />
                 ) : null}
                 {workspaceFocused && view === "impact" ? (
                   <ImpactView
-                    project={project}
-                    analysis={analysis}
-                    report={impact}
-                    history={impactHistory}
+                    project={scopedProject}
+                    analysis={scopedAnalysis}
+                    report={scopedProject ? impact : null}
+                    history={scopedProject ? impactHistory : []}
                     busy={busy}
                     onRun={onImpact}
                     onRecall={setImpact}
@@ -716,13 +811,13 @@ function App() {
                   />
                 ) : null}
                 {workspaceFocused && view === "database" ? (
-                  <DatabaseView analysis={analysis} />
+                  <DatabaseView analysis={scopedAnalysis} />
                 ) : null}
                 {view === "settings" ? (
                   <SettingsView
                     profile={profile}
                     workspace={workspaceFocused ? workspace : null}
-                    project={workspaceFocused ? project : null}
+                    project={workspaceFocused ? scopedProject : null}
                     onSaveProfile={onSaveProfile}
                     onSaveWorkspace={onSaveWorkspace}
                     onAddMember={onAddMember}

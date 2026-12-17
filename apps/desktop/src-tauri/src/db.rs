@@ -95,6 +95,11 @@ fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     let path = db_path(app)?;
     let conn = Connection::open(path).map_err(|e| format!("open sqlite: {e}"))?;
+    apply_schema(&conn)?;
+    Ok(conn)
+}
+
+fn apply_schema(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         r#"
         PRAGMA foreign_keys = ON;
@@ -117,12 +122,13 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
         );
         CREATE TABLE IF NOT EXISTS projects (
           id TEXT PRIMARY KEY,
-          workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+          workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
           name TEXT NOT NULL,
-          root_path TEXT NOT NULL UNIQUE,
+          root_path TEXT NOT NULL,
           created_at TEXT NOT NULL,
           last_analyzed_at TEXT,
-          settings_json TEXT NOT NULL DEFAULT '{}'
+          settings_json TEXT NOT NULL DEFAULT '{}',
+          UNIQUE(workspace_id, root_path)
         );
         CREATE TABLE IF NOT EXISTS analysis_runs (
           id TEXT PRIMARY KEY,
@@ -180,13 +186,15 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
           signed_in_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS pending_repos (
-          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL DEFAULT '',
+          id TEXT NOT NULL,
           provider TEXT NOT NULL,
           url TEXT NOT NULL,
           owner TEXT NOT NULL,
           name TEXT NOT NULL,
           title TEXT,
-          sort_order INTEGER NOT NULL DEFAULT 0
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (workspace_id, id)
         );
         CREATE TABLE IF NOT EXISTS app_meta (
           key TEXT PRIMARY KEY,
@@ -208,7 +216,104 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
         )",
         [],
     );
-    Ok(conn)
+    migrate_workspace_scope(conn)?;
+    Ok(())
+}
+
+/// Older databases kept one project per path and one remote list for the whole
+/// app. Rebuild those tables so a project and its remotes belong to one workspace.
+fn migrate_workspace_scope(conn: &Connection) -> Result<(), String> {
+    let projects_sql = table_sql(conn, "projects")?;
+    let projects_compact = projects_sql.replace(' ', "");
+    if !projects_compact.contains("UNIQUE(workspace_id,root_path)") {
+        conn.execute_batch("PRAGMA foreign_keys = OFF")
+            .map_err(|e| format!("migrate projects: {e}"))?;
+        conn.execute(
+            "UPDATE projects SET workspace_id = (
+                SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1
+             )
+             WHERE workspace_id IS NULL
+               AND EXISTS (SELECT 1 FROM workspaces)",
+            [],
+        )
+        .map_err(|e| format!("migrate projects: {e}"))?;
+        conn.execute_batch(
+            r#"
+            CREATE TABLE projects_scoped (
+              id TEXT PRIMARY KEY,
+              workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+              name TEXT NOT NULL,
+              root_path TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              last_analyzed_at TEXT,
+              settings_json TEXT NOT NULL DEFAULT '{}',
+              UNIQUE(workspace_id, root_path)
+            );
+            INSERT INTO projects_scoped (
+              id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
+            )
+            SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
+            FROM projects
+            WHERE workspace_id IS NOT NULL;
+            DROP TABLE projects;
+            ALTER TABLE projects_scoped RENAME TO projects;
+            PRAGMA foreign_keys = ON;
+            "#,
+        )
+        .map_err(|e| format!("migrate projects: {e}"))?;
+    }
+
+    let pending_sql = table_sql(conn, "pending_repos")?;
+    if !pending_sql.contains("workspace_id") {
+        conn.execute_batch("PRAGMA foreign_keys = OFF")
+            .map_err(|e| format!("migrate remotes: {e}"))?;
+        conn.execute_batch(
+            r#"
+            CREATE TABLE pending_repos_scoped (
+              workspace_id TEXT NOT NULL DEFAULT '',
+              id TEXT NOT NULL,
+              provider TEXT NOT NULL,
+              url TEXT NOT NULL,
+              owner TEXT NOT NULL,
+              name TEXT NOT NULL,
+              title TEXT,
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY (workspace_id, id)
+            );
+            INSERT INTO pending_repos_scoped (
+              workspace_id, id, provider, url, owner, name, title, sort_order
+            )
+            SELECT
+              COALESCE(
+                (
+                  SELECT w.id FROM workspaces w
+                  WHERE w.id = (SELECT value FROM app_meta WHERE key = 'active_workspace_id')
+                ),
+                (SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1),
+                ''
+              ),
+              id, provider, url, owner, name, title, sort_order
+            FROM pending_repos;
+            DROP TABLE pending_repos;
+            ALTER TABLE pending_repos_scoped RENAME TO pending_repos;
+            PRAGMA foreign_keys = ON;
+            "#,
+        )
+        .map_err(|e| format!("migrate remotes: {e}"))?;
+    }
+    Ok(())
+}
+
+fn table_sql(conn: &Connection, name: &str) -> Result<String, String> {
+    match conn.query_row(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        params![name],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(sql) => Ok(sql),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(String::new()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 pub fn get_profile(db: &State<DbState>) -> Result<Option<Profile>, String> {
@@ -562,6 +667,11 @@ pub fn create_workspace(
             )
             .map_err(|e| e.to_string())?;
         }
+        conn.execute(
+            "UPDATE pending_repos SET workspace_id = ?1 WHERE workspace_id = ''",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
         set_meta(&conn, ACTIVE_WORKSPACE_KEY, id)?;
     }
     get_workspace_by_id(db, id)?.ok_or_else(|| "workspace não encontrado".into())
@@ -572,31 +682,21 @@ pub fn list_projects(db: &State<DbState>) -> Result<Vec<Project>, String> {
     let Some(workspace) = active else {
         return Ok(Vec::new());
     };
-    let first_id = {
-        let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-        first_workspace_id(&conn)?
-    };
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let include_orphans = first_id.as_deref() == Some(workspace.id.as_str());
-    let mut stmt = if include_orphans {
-        conn.prepare(
-            "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
-             FROM projects
-             WHERE workspace_id = ?1 OR workspace_id IS NULL
-             ORDER BY created_at DESC",
-        )
-        .map_err(|e| e.to_string())?
-    } else {
-        conn.prepare(
+    list_projects_in(&conn, &workspace.id)
+}
+
+fn list_projects_in(conn: &Connection, workspace_id: &str) -> Result<Vec<Project>, String> {
+    let mut stmt = conn
+        .prepare(
             "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
              FROM projects
              WHERE workspace_id = ?1
              ORDER BY created_at DESC",
         )
-        .map_err(|e| e.to_string())?
-    };
+        .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![workspace.id], |row| {
+        .query_map(params![workspace_id], |row| {
             Ok(Project {
                 id: row.get(0)?,
                 workspace_id: row.get(1)?,
@@ -621,13 +721,26 @@ pub fn upsert_project(
     settings_json: &str,
 ) -> Result<Project, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let Some(workspace_id) = workspace_id.map(str::trim).filter(|id| !id.is_empty()) else {
+        return Err("projeto precisa de um workspace".into());
+    };
+    upsert_project_in(&conn, id, workspace_id, name, root_path, settings_json)
+}
+
+fn upsert_project_in(
+    conn: &Connection,
+    id: &str,
+    workspace_id: &str,
+    name: &str,
+    root_path: &str,
+    settings_json: &str,
+) -> Result<Project, String> {
     let now = chrono_now();
     conn.execute(
         "INSERT INTO projects (id, workspace_id, name, root_path, created_at, settings_json)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(root_path) DO UPDATE SET
+         ON CONFLICT(workspace_id, root_path) DO UPDATE SET
            name=excluded.name,
-           workspace_id=COALESCE(excluded.workspace_id, projects.workspace_id),
            settings_json=excluded.settings_json",
         params![id, workspace_id, name, root_path, now, settings_json],
     )
@@ -635,8 +748,8 @@ pub fn upsert_project(
 
     conn.query_row(
         "SELECT id, workspace_id, name, root_path, created_at, last_analyzed_at, settings_json
-         FROM projects WHERE root_path = ?1",
-        params![root_path],
+         FROM projects WHERE workspace_id = ?1 AND root_path = ?2",
+        params![workspace_id, root_path],
         |row| {
             Ok(Project {
                 id: row.get(0)?,
@@ -909,16 +1022,45 @@ pub fn clear_auth_session(db: &State<DbState>) -> Result<(), String> {
     Ok(())
 }
 
+fn pending_repo_bucket(conn: &Connection) -> Result<String, String> {
+    let active = get_meta(conn, ACTIVE_WORKSPACE_KEY)?;
+    if let Some(id) = active {
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM workspaces WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists > 0 {
+            return Ok(id);
+        }
+    }
+    match first_workspace_id(conn)? {
+        Some(id) => Ok(id),
+        None => Ok(String::new()),
+    }
+}
+
 pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let bucket = pending_repo_bucket(&conn)?;
+    list_pending_repos_in(&conn, &bucket)
+}
+
+fn list_pending_repos_in(
+    conn: &Connection,
+    workspace_id: &str,
+) -> Result<Vec<PendingRepo>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT id, provider, url, owner, name, title FROM pending_repos
+             WHERE workspace_id = ?1
              ORDER BY sort_order ASC, name ASC",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(params![workspace_id], |row| {
             Ok(PendingRepo {
                 id: row.get(0)?,
                 provider: row.get(1)?,
@@ -935,14 +1077,27 @@ pub fn list_pending_repos(db: &State<DbState>) -> Result<Vec<PendingRepo>, Strin
 
 pub fn save_pending_repos(db: &State<DbState>, repos: &[PendingRepo]) -> Result<(), String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let bucket = pending_repo_bucket(&conn)?;
+    save_pending_repos_in(&conn, &bucket, repos)
+}
+
+fn save_pending_repos_in(
+    conn: &Connection,
+    workspace_id: &str,
+    repos: &[PendingRepo],
+) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM pending_repos", [])
-        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "DELETE FROM pending_repos WHERE workspace_id = ?1",
+        params![workspace_id],
+    )
+    .map_err(|e| e.to_string())?;
     for (index, repo) in repos.iter().enumerate() {
         tx.execute(
-            "INSERT INTO pending_repos (id, provider, url, owner, name, title, sort_order)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO pending_repos (workspace_id, id, provider, url, owner, name, title, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
+                workspace_id,
                 repo.id,
                 repo.provider,
                 repo.url,
@@ -960,8 +1115,12 @@ pub fn save_pending_repos(db: &State<DbState>, repos: &[PendingRepo]) -> Result<
 
 pub fn clear_pending_repos(db: &State<DbState>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    conn.execute("DELETE FROM pending_repos", [])
-        .map_err(|e| e.to_string())?;
+    let bucket = pending_repo_bucket(&conn)?;
+    conn.execute(
+        "DELETE FROM pending_repos WHERE workspace_id = ?1",
+        params![bucket],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1019,4 +1178,104 @@ fn uuid_v4() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("{nanos:x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn memory_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        apply_schema(&conn).unwrap();
+        conn
+    }
+
+    fn insert_workspace(conn: &Connection, id: &str, name: &str) {
+        conn.execute(
+            "INSERT INTO workspaces (id, name, created_at) VALUES (?1, ?2, ?3)",
+            params![id, name, id],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn same_path_is_a_different_project_in_each_workspace() {
+        let conn = memory_db();
+        insert_workspace(&conn, "ws-a", "A");
+        insert_workspace(&conn, "ws-b", "B");
+        let left = upsert_project_in(&conn, "p1", "ws-a", "Preço", "/repo", "{}").unwrap();
+        let right = upsert_project_in(&conn, "p2", "ws-b", "Preço", "/repo", "{}").unwrap();
+        assert_ne!(left.id, right.id);
+        let in_a = list_projects_in(&conn, "ws-a").unwrap();
+        let in_b = list_projects_in(&conn, "ws-b").unwrap();
+        assert_eq!(in_a.len(), 1);
+        assert_eq!(in_a[0].id, "p1");
+        assert_eq!(in_b.len(), 1);
+        assert_eq!(in_b[0].id, "p2");
+    }
+
+    #[test]
+    fn remotes_do_not_follow_a_workspace_switch() {
+        let conn = memory_db();
+        let repo = PendingRepo {
+            id: "github:acme/app".into(),
+            provider: "github".into(),
+            url: "https://github.com/acme/app".into(),
+            owner: "acme".into(),
+            name: "app".into(),
+            title: None,
+        };
+        save_pending_repos_in(&conn, "ws-a", &[repo]).unwrap();
+        assert_eq!(list_pending_repos_in(&conn, "ws-a").unwrap().len(), 1);
+        assert!(list_pending_repos_in(&conn, "ws-b").unwrap().is_empty());
+    }
+
+    #[test]
+    fn legacy_rows_attach_to_one_workspace_only() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"
+            CREATE TABLE workspaces (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            );
+            CREATE TABLE projects (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              root_path TEXT NOT NULL UNIQUE,
+              created_at TEXT NOT NULL,
+              last_analyzed_at TEXT,
+              settings_json TEXT NOT NULL DEFAULT '{}'
+            );
+            CREATE TABLE pending_repos (
+              id TEXT PRIMARY KEY,
+              provider TEXT NOT NULL,
+              url TEXT NOT NULL,
+              owner TEXT NOT NULL,
+              name TEXT NOT NULL,
+              sort_order INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE app_meta (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            );
+            INSERT INTO workspaces (id, name, created_at) VALUES ('ws-a', 'A', '1'), ('ws-b', 'B', '2');
+            INSERT INTO projects (id, name, root_path, created_at, settings_json)
+              VALUES ('legacy', 'Legado', '/old', '1', '{}');
+            INSERT INTO pending_repos (id, provider, url, owner, name, sort_order)
+              VALUES ('github:acme/app', 'github', 'https://github.com/acme/app', 'acme', 'app', 0);
+            INSERT INTO app_meta (key, value) VALUES ('active_workspace_id', 'ws-a');
+            "#,
+        )
+        .unwrap();
+        apply_schema(&conn).unwrap();
+        let in_a = list_projects_in(&conn, "ws-a").unwrap();
+        let in_b = list_projects_in(&conn, "ws-b").unwrap();
+        assert_eq!(in_a.len(), 1);
+        assert_eq!(in_a[0].id, "legacy");
+        assert!(in_b.is_empty());
+        assert_eq!(list_pending_repos_in(&conn, "ws-a").unwrap().len(), 1);
+        assert!(list_pending_repos_in(&conn, "ws-b").unwrap().is_empty());
+    }
 }
