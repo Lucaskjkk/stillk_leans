@@ -2583,15 +2583,19 @@ a {
 
 .graph-wrap {
   position: relative;
-  height: min(72vh, 680px);
+  height: calc(100dvh - 11.5rem);
+  min-height: 520px;
   border-radius: 16px;
   border: 1px solid var(--border);
   overflow: hidden;
-  background: #050505;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(57, 230, 126, 0.08), transparent 32%),
+    #050505;
 }
 
 .graph-wrap.compact {
   height: 360px;
+  min-height: 0;
   border-radius: 12px;
 }
 
@@ -2618,97 +2622,222 @@ a {
 
 .graph-wrap .react-flow__node {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
 }
 
-.graph-circle-node {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.12rem;
-  border-radius: 999px;
-  border: 1.5px solid;
-  color: var(--foreground);
-  text-align: center;
-  padding: 0.35rem;
-  box-sizing: border-box;
-  overflow: hidden;
-  cursor: grab;
-}
-
-.graph-circle-node:active {
-  cursor: grabbing;
-}
-
-.graph-circle-label {
-  max-width: 86%;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.graph-circle-kind {
-  max-width: 88%;
-  font-size: 0.58rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: rgba(245, 245, 245, 0.62);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.graph-circle-handle {
-  width: 6px !important;
-  height: 6px !important;
-  min-width: 6px !important;
-  min-height: 6px !important;
-  border: 0 !important;
-  background: transparent !important;
-  opacity: 0;
-}
-
-.graph-legend {
+.arch-toolbar,
+.arch-hint {
   position: absolute;
   z-index: 5;
   left: 0.75rem;
+  right: 0.75rem;
+}
+
+.arch-toolbar {
   top: 0.75rem;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.55rem 0.75rem;
-  max-width: calc(100% - 7rem);
-  padding: 0.45rem 0.65rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.arch-toolbar > * {
+  pointer-events: auto;
+}
+
+.arch-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.35rem 0.55rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: rgba(10, 10, 10, 0.82);
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.88);
   backdrop-filter: blur(10px);
-  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.arch-crumbs button,
+.arch-inspector button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.arch-crumbs button.active,
+.arch-crumbs strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.arch-search {
+  width: min(240px, 40vw);
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.88);
+}
+
+.arch-hint {
+  top: 3.35rem;
+  margin: 0;
+  max-width: 34rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 12px;
+  background: rgba(10, 10, 10, 0.72);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.arch-note {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.12rem;
+  width: 210px;
+  height: 78px;
+  padding: 0.55rem 0.75rem;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid rgba(57, 230, 126, 0.35);
+  background:
+    linear-gradient(180deg, rgba(57, 230, 126, 0.14), rgba(13, 13, 13, 0.92) 42%),
+    #101010;
+  color: var(--foreground);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.arch-note strong,
+.arch-note-meta,
+.arch-note-kicker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-note strong {
+  font-size: 0.92rem;
+  letter-spacing: -0.02em;
+}
+
+.arch-note-kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #86efac;
+}
+
+.arch-note-meta {
+  font-size: 0.68rem;
   color: var(--muted-foreground);
 }
 
-.graph-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
+.arch-note.tone-class {
+  border-color: rgba(94, 234, 212, 0.45);
+  background:
+    linear-gradient(180deg, rgba(94, 234, 212, 0.16), rgba(13, 13, 13, 0.92) 42%),
+    #101010;
 }
 
-.graph-legend i {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-  display: inline-block;
+.arch-note.tone-function {
+  border-color: rgba(251, 146, 60, 0.45);
 }
 
-.graph-legend-hint {
-  color: rgba(161, 161, 170, 0.75);
+.arch-note.tone-method {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.arch-note.tone-variable,
+.arch-note.tone-table {
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+.arch-note.active {
+  box-shadow: 0 0 0 1px rgba(57, 230, 126, 0.7), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.arch-handle {
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 7px !important;
+  min-height: 7px !important;
+  border: 0 !important;
+  background: #39e67e !important;
+  opacity: 0.8;
+}
+
+.arch-inspector {
+  position: absolute;
+  z-index: 6;
+  top: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  width: min(320px, 34vw);
+  overflow: auto;
+  padding: 0.9rem 0.95rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(8, 8, 8, 0.92);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.arch-inspector h3 {
+  margin: 0.15rem 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.arch-inspector h4 {
+  margin: 0.85rem 0 0.35rem;
   font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.arch-inspector p {
+  margin: 0.35rem 0 0;
+  color: #d4d4d8;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.arch-where {
+  color: var(--muted-foreground) !important;
+  font-size: 0.75rem !important;
+}
+
+.arch-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.arch-note-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.45rem;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.arch-note-list button:hover {
+  background: rgba(57, 230, 126, 0.08);
+}
+
+.arch-note-list span {
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
 }
 
 .graph-empty {
@@ -3527,5 +3656,13 @@ a {
   }
   .settings-layout {
     grid-template-columns: 1fr;
+  }
+  .arch-inspector {
+    top: auto;
+    width: auto;
+    max-height: 42%;
+  }
+  .arch-hint {
+    display: none;
   }
 }

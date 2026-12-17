@@ -67,7 +67,7 @@ const titles: Record<ViewId, { title: string; subtitle: string }> = {
   },
   graph: {
     title: "Arquitetura",
-    subtitle: "Grafo de dependências",
+    subtitle: "Arquivos ligados e o que existe dentro de cada um",
   },
   docs: {
     title: "Documentação",

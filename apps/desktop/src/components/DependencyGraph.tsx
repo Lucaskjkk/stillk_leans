@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Background,
   Controls,
@@ -12,7 +12,12 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { kindLabel } from "../lib/interconnect";
+import {
+  buildArchitectureMap,
+  sceneFor,
+  type NoteItem,
+  type SceneNode,
+} from "../lib/architectureMap";
 import type { AnalysisResult } from "../lib/types";
 
 type Props = {
@@ -21,410 +26,275 @@ type Props = {
   compact?: boolean;
 };
 
-type GraphNode = AnalysisResult["graph"]["nodes"][number];
-type GraphEdge = AnalysisResult["graph"]["edges"][number];
-
-type CircleNodeData = {
-  label: string;
-  kind: string;
-  size: number;
+type NoteData = {
+  title: string;
+  kicker: string;
+  meta: string;
+  tone: string;
+  active: boolean;
 };
 
-const KIND_COLOR: Record<string, string> = {
-  module: "#39e67e",
-  package: "#39e67e",
-  class: "#5eead4",
-  django_model: "#38bdf8",
-  db_table: "#a78bfa",
-  external_module: "#94a3b8",
-  method: "#fbbf24",
-  function: "#fb923c",
-};
-
-function isModule(kind: string): boolean {
-  return kind === "module" || kind === "package";
-}
-
-function isClassLike(kind: string): boolean {
-  return kind === "class" || kind === "django_model";
-}
-
-function isLeaf(kind: string): boolean {
-  return kind === "function" || kind === "method";
-}
-
-function colorOf(kind: string): string {
-  return KIND_COLOR[kind] ?? "#6ef2a1";
-}
-
-function sizeFor(kind: string, compact: boolean): number {
-  if (isModule(kind)) return compact ? 72 : 96;
-  if (isClassLike(kind)) return compact ? 52 : 68;
-  if (kind === "db_table") return compact ? 46 : 58;
-  if (kind === "external_module") return compact ? 44 : 56;
-  return compact ? 34 : 42;
-}
-
-function CircleNode({ data }: NodeProps) {
-  const node = data as CircleNodeData;
-  const color = colorOf(node.kind);
-  const fontSize = Math.max(9, Math.min(14, node.size * 0.16));
-
+function NoteNode({ data }: NodeProps) {
+  const note = data as NoteData;
   return (
-    <div
-      className="graph-circle-node"
-      style={{
-        width: node.size,
-        height: node.size,
-        background: `radial-gradient(circle at 35% 30%, ${color}55, ${color}18 55%, #0d0d0d 100%)`,
-        borderColor: color,
-        boxShadow: `0 0 0 1px ${color}33, 0 10px 28px rgba(0,0,0,0.4)`,
-      }}
-      title={`${node.label} · ${kindLabel(node.kind)}`}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="graph-circle-handle"
-      />
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="t-top"
-        className="graph-circle-handle"
-      />
-      <span className="graph-circle-label" style={{ fontSize }}>
-        {node.label}
+    <div className={`arch-note tone-${note.tone}${note.active ? " active" : ""}`}>
+      <Handle type="target" position={Position.Left} className="arch-handle" />
+      <span className="arch-note-kicker">{note.kicker}</span>
+      <strong title={note.title}>{note.title}</strong>
+      <span className="arch-note-meta" title={note.meta}>
+        {note.meta}
       </span>
-      <span className="graph-circle-kind">{kindLabel(node.kind)}</span>
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="graph-circle-handle"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="s-bottom"
-        className="graph-circle-handle"
-      />
+      <Handle type="source" position={Position.Right} className="arch-handle" />
     </div>
   );
 }
 
-const nodeTypes = { circle: CircleNode };
+const nodeTypes = { note: NoteNode };
 
-function buildParentMap(edges: GraphEdge[]): Map<string, string> {
-  const parent = new Map<string, string>();
-  for (const e of edges) {
-    if (e.edge_type === "contains") {
-      parent.set(e.to_id, e.from_id);
-    }
-  }
-  return parent;
-}
-
-function resolveModuleId(
-  nodeId: string,
-  byId: Map<string, GraphNode>,
-  parent: Map<string, string>,
-): string | null {
-  let current: string | undefined = nodeId;
-  const seen = new Set<string>();
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const node = byId.get(current);
-    if (node && isModule(node.kind)) return current;
-    current = parent.get(current);
-  }
-  return null;
-}
-
-function placeOnRing(
-  count: number,
-  index: number,
-  radius: number,
-  cx: number,
-  cy: number,
-  size: number,
-): { x: number; y: number } {
-  const angle =
-    count === 1 ? -Math.PI / 2 : (index / count) * Math.PI * 2 - Math.PI / 2;
-  return {
-    x: cx + Math.cos(angle) * radius - size / 2,
-    y: cy + Math.sin(angle) * radius - size / 2,
-  };
-}
-
-function makeNode(
-  n: GraphNode,
-  position: { x: number; y: number },
-  compact: boolean,
-): Node {
-  const size = sizeFor(n.kind, compact);
-  return {
-    id: n.id,
-    type: "circle",
-    position,
-    data: {
-      label: n.label,
-      kind: n.kind,
-      size,
-    } satisfies CircleNodeData,
-    style: {
-      width: size,
-      height: size,
-      background: "transparent",
-      border: "none",
-      padding: 0,
-    },
-  };
-}
+const TONE_COLOR: Record<string, string> = {
+  file: "#39e67e",
+  class: "#5eead4",
+  function: "#fb923c",
+  method: "#fbbf24",
+  variable: "#94a3b8",
+  table: "#a78bfa",
+};
 
 export function DependencyGraph({ analysis, busy, compact }: Props) {
-  const { nodes, edges } = useMemo(() => {
-    const graph = analysis?.graph;
-    if (!graph) return { nodes: [] as Node[], edges: [] as Edge[] };
+  const [query, setQuery] = useState("");
+  const [focusFile, setFocusFile] = useState<string | null>(null);
+  const [focusSymbol, setFocusSymbol] = useState<string | null>(null);
+  const map = useMemo(() => buildArchitectureMap(analysis), [analysis]);
+  const scene = useMemo(
+    () =>
+      sceneFor(map, {
+        focusFile: compact ? null : focusFile,
+        focusSymbol: compact ? null : focusSymbol,
+        query: compact ? "" : query,
+        limit: compact ? 8 : 36,
+      }),
+    [map, compact, focusFile, focusSymbol, query],
+  );
 
-    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    const parent = buildParentMap(graph.edges);
-
-    const modules = graph.nodes.filter((n) => isModule(n.kind));
-    const moduleLimit = compact ? 4 : 8;
-    const selectedModules = modules.slice(0, moduleLimit);
-    const moduleIds = new Set(selectedModules.map((m) => m.id));
-
-    // Agrupa filhos por módulo via cadeia contains.
-    const classesByModule = new Map<string, GraphNode[]>();
-    const leavesByParent = new Map<string, GraphNode[]>();
-    const orphansByModule = new Map<string, GraphNode[]>();
-
-    for (const n of graph.nodes) {
-      if (isModule(n.kind)) continue;
-      const modId = resolveModuleId(n.id, byId, parent);
-      if (!modId || !moduleIds.has(modId)) continue;
-
-      if (isClassLike(n.kind)) {
-        const list = classesByModule.get(modId) ?? [];
-        list.push(n);
-        classesByModule.set(modId, list);
-      } else if (isLeaf(n.kind)) {
-        const directParent = parent.get(n.id);
-        if (directParent && byId.get(directParent) && isClassLike(byId.get(directParent)!.kind)) {
-          const list = leavesByParent.get(directParent) ?? [];
-          list.push(n);
-          leavesByParent.set(directParent, list);
-        } else {
-          const list = orphansByModule.get(modId) ?? [];
-          list.push(n);
-          orphansByModule.set(modId, list);
-        }
-      } else if (n.kind === "db_table" || n.kind === "external_module") {
-        const list = orphansByModule.get(modId) ?? [];
-        list.push(n);
-        orphansByModule.set(modId, list);
-      }
-    }
-
-    const classCap = compact ? 4 : 7;
-    const leafCap = compact ? 3 : 5;
-    const orphanCap = compact ? 4 : 6;
-
-    const flowNodes: Node[] = [];
-    const visible = new Set<string>();
-
-    const cols = compact
-      ? Math.min(2, selectedModules.length)
-      : Math.min(3, Math.max(1, selectedModules.length));
-    const clusterGapX = compact ? 420 : 560;
-    const clusterGapY = compact ? 400 : 520;
-    const classRing = compact ? 130 : 170;
-    const leafRing = compact ? 70 : 95;
-    const orphanRing = compact ? 210 : 270;
-
-    selectedModules.forEach((mod, mi) => {
-      const col = mi % cols;
-      const row = Math.floor(mi / cols);
-      const cx = col * clusterGapX;
-      const cy = row * clusterGapY;
-      const modSize = sizeFor(mod.kind, Boolean(compact));
-
-      flowNodes.push(
-        makeNode(
-          mod,
-          { x: cx - modSize / 2, y: cy - modSize / 2 },
-          Boolean(compact),
-        ),
-      );
-      visible.add(mod.id);
-
-      const classes = (classesByModule.get(mod.id) ?? [])
-        .sort((a, b) => a.label.localeCompare(b.label))
-        .slice(0, classCap);
-
-      classes.forEach((cls, ci) => {
-        const clsSize = sizeFor(cls.kind, Boolean(compact));
-        const pos = placeOnRing(classes.length, ci, classRing, cx, cy, clsSize);
-        flowNodes.push(makeNode(cls, pos, Boolean(compact)));
-        visible.add(cls.id);
-
-        const leaves = (leavesByParent.get(cls.id) ?? [])
-          .sort((a, b) => a.label.localeCompare(b.label))
-          .slice(0, leafCap);
-
-        const clsCx = pos.x + clsSize / 2;
-        const clsCy = pos.y + clsSize / 2;
-        leaves.forEach((leaf, li) => {
-          const leafSize = sizeFor(leaf.kind, Boolean(compact));
-          const leafPos = placeOnRing(
-            leaves.length,
-            li,
-            leafRing,
-            clsCx,
-            clsCy,
-            leafSize,
-          );
-          flowNodes.push(makeNode(leaf, leafPos, Boolean(compact)));
-          visible.add(leaf.id);
-        });
-      });
-
-      const orphans = (orphansByModule.get(mod.id) ?? [])
-        .sort((a, b) => a.label.localeCompare(b.label))
-        .slice(0, orphanCap);
-
-      // Imports externos ligados a este módulo.
-      const externals: GraphNode[] = [];
-      for (const e of graph.edges) {
-        if (e.edge_type !== "imports" || e.from_id !== mod.id) continue;
-        const target = byId.get(e.to_id);
-        if (!target || target.kind !== "external_module") continue;
-        if (externals.some((x) => x.id === target.id)) continue;
-        externals.push(target);
-      }
-      const externalSlice = externals
-        .sort((a, b) => a.label.localeCompare(b.label))
-        .slice(0, compact ? 3 : 5);
-
-      const outer = [...orphans, ...externalSlice];
-      outer.forEach((node, oi) => {
-        const size = sizeFor(node.kind, Boolean(compact));
-        const pos = placeOnRing(outer.length, oi, orphanRing, cx, cy, size);
-        flowNodes.push(makeNode(node, pos, Boolean(compact)));
-        visible.add(node.id);
-      });
-    });
-
-    // Setas entre módulos / para outro cluster.
-    const crossModule = new Map<string, { source: string; target: string }>();
-    for (const e of graph.edges) {
-      if (e.edge_type === "contains") continue;
-      if (!visible.has(e.from_id)) continue;
-
-      const fromMod = resolveModuleId(e.from_id, byId, parent);
-      const toNode = byId.get(e.to_id);
-      const toMod = toNode
-        ? resolveModuleId(e.to_id, byId, parent)
-        : null;
-
-      // Função/classe/módulo → outro módulo do projeto
-      if (fromMod && toMod && fromMod !== toMod && visible.has(toMod)) {
-        const key = `${e.from_id}->${toMod}`;
-        if (!crossModule.has(key)) {
-          crossModule.set(key, { source: e.from_id, target: toMod });
-        }
-        continue;
-      }
-
-      // Módulo → dependência externa visível no cluster
-      if (
-        e.edge_type === "imports" &&
-        toNode?.kind === "external_module" &&
-        visible.has(e.to_id)
-      ) {
-        const key = `${e.from_id}->${e.to_id}`;
-        if (!crossModule.has(key)) {
-          crossModule.set(key, { source: e.from_id, target: e.to_id });
-        }
-      }
-    }
-
-    const flowEdges: Edge[] = [...crossModule.entries()].map(([id, link]) => ({
-      id,
-      source: link.source,
-      target: link.target,
-      animated: true,
+  const flow = useMemo(() => {
+    const nodes: Node[] = scene.nodes.map((node) => ({
+      id: node.id,
+      type: "note",
+      position: { x: node.x, y: node.y },
+      data: {
+        title: node.title,
+        kicker: node.kicker,
+        meta: node.meta,
+        tone: node.tone,
+        active:
+          (node.refKind === "file" && node.refId === focusFile && !focusSymbol) ||
+          (node.refKind === "symbol" && node.refId === focusSymbol),
+      } satisfies NoteData,
       style: {
-        stroke: "rgba(57,230,126,0.55)",
-        strokeWidth: 1.8,
+        width: 210,
+        height: 78,
+        background: "transparent",
+        border: "none",
+        padding: 0,
       },
+    }));
+    const edges: Edge[] = scene.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      label: edge.label,
+      type: "default",
+      animated: edge.label === "importa",
+      style: {
+        stroke: edge.label === "usa" ? "rgba(251,191,36,0.75)" : "rgba(57,230,126,0.55)",
+        strokeWidth: 1.6,
+      },
+      labelStyle: { fill: "#d4d4d8", fontSize: 11, fontWeight: 600 },
+      labelBgStyle: { fill: "#0a0a0a", fillOpacity: 0.9 },
+      labelBgPadding: [4, 2] as [number, number],
+      labelBgBorderRadius: 4,
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: "rgba(57,230,126,0.85)",
+        color: edge.label === "usa" ? "rgba(251,191,36,0.9)" : "rgba(57,230,126,0.85)",
         width: 16,
         height: 16,
       },
     }));
+    return { nodes, edges };
+  }, [scene, focusFile, focusSymbol]);
 
-    return { nodes: flowNodes, edges: flowEdges };
-  }, [analysis, compact]);
+  const openNode = (node: SceneNode) => {
+    if (compact) return;
+    if (node.refKind === "file") {
+      setFocusFile(node.refId);
+      setFocusSymbol(null);
+      return;
+    }
+    if (node.refKind === "symbol") {
+      const symbol = map.symbols.find((item) => item.id === node.refId);
+      setFocusFile(symbol?.filePath ?? focusFile);
+      setFocusSymbol(node.refId);
+    }
+  };
+
+  const openItem = (item: NoteItem) => {
+    if (item.kind === "file") {
+      setFocusFile(item.id);
+      setFocusSymbol(null);
+      return;
+    }
+    const symbol = map.symbols.find((entry) => entry.id === item.id);
+    setFocusFile(symbol?.filePath ?? focusFile);
+    setFocusSymbol(item.id);
+  };
 
   if (busy && !analysis) {
     return (
       <div className={`graph-empty${compact ? " compact" : ""}`}>
-        <p className="muted">Rodando análise — o grafo aparece em seguida.</p>
+        <p className="muted">Rodando análise — o mapa aparece em seguida.</p>
       </div>
     );
   }
 
-  if (!analysis) {
+  if (!analysis || map.files.length === 0) {
     return (
       <div className={`graph-empty${compact ? " compact" : ""}`}>
-        <p className="muted">Rode o projeto para ver o grafo interligado.</p>
+        <p className="muted">Rode o projeto para ver como os arquivos se ligam.</p>
       </div>
     );
   }
 
+  const focusedName =
+    focusSymbol
+      ? map.symbols.find((item) => item.id === focusSymbol)?.name
+      : focusFile
+        ? map.files.find((item) => item.id === focusFile)?.name
+        : null;
+
   return (
-    <div className={`graph-wrap${compact ? " compact" : ""}`}>
+    <div className={`graph-wrap arch-map${compact ? " compact" : ""}`}>
       {!compact ? (
-        <div className="graph-legend" aria-hidden>
-          <span>
-            <i style={{ background: colorOf("module") }} /> Módulo (centro)
-          </span>
-          <span>
-            <i style={{ background: colorOf("class") }} /> Classe
-          </span>
-          <span>
-            <i style={{ background: colorOf("function") }} /> Função / método
-          </span>
-          <span className="graph-legend-hint">
-            setas = conexão entre módulos
-          </span>
+        <div className="arch-toolbar">
+          <div className="arch-crumbs">
+            <button
+              type="button"
+              className={!focusFile ? "active" : ""}
+              onClick={() => {
+                setFocusFile(null);
+                setFocusSymbol(null);
+              }}
+            >
+              Arquivos
+            </button>
+            {focusFile ? (
+              <>
+                <span>/</span>
+                <button
+                  type="button"
+                  className={!focusSymbol ? "active" : ""}
+                  onClick={() => setFocusSymbol(null)}
+                >
+                  {map.files.find((item) => item.id === focusFile)?.name || focusFile}
+                </button>
+              </>
+            ) : null}
+            {focusSymbol && focusedName ? (
+              <>
+                <span>/</span>
+                <strong>{focusedName}</strong>
+              </>
+            ) : null}
+          </div>
+          {!focusFile ? (
+            <input
+              className="arch-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buscar arquivo"
+              aria-label="Buscar arquivo"
+            />
+          ) : null}
         </div>
       ) : null}
+      {!compact && !focusFile ? (
+        <p className="arch-hint">
+          Cada cartão é um arquivo. A linha diz quem importa quem. Clique para abrir funções, classes e o que elas fazem.
+          {scene.hiddenCount > 0
+            ? ` Mostrando ${scene.nodes.length} de ${scene.nodes.length + scene.hiddenCount}.`
+            : ""}
+        </p>
+      ) : null}
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        key={`${compact ? "c" : "f"}:${focusFile ?? ""}:${focusSymbol ?? ""}:${query}`}
+        nodes={flow.nodes}
+        edges={flow.edges}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.12}
-        nodesDraggable
+        fitViewOptions={{ padding: 0.18 }}
+        minZoom={0.2}
+        nodesDraggable={!compact}
+        nodesConnectable={false}
+        elementsSelectable={!compact}
         proOptions={{ hideAttribution: true }}
+        onNodeClick={(_, node) => {
+          const sceneNode = scene.nodes.find((item) => item.id === node.id);
+          if (sceneNode) openNode(sceneNode);
+        }}
       >
-        <Background color="#2a2a2a" gap={28} size={1} />
+        <Background color="#242424" gap={28} size={1} />
         {!compact ? (
           <MiniMap
             style={{ background: "#0a0a0a" }}
-            nodeColor={(n) =>
-              colorOf(String((n.data as CircleNodeData)?.kind ?? ""))
+            nodeColor={(node) =>
+              TONE_COLOR[String((node.data as NoteData)?.tone ?? "file")] ?? "#39e67e"
             }
             maskColor="rgba(0,0,0,0.55)"
           />
         ) : null}
-        <Controls />
+        {!compact ? <Controls /> : null}
       </ReactFlow>
+      {!compact && scene.note ? (
+        <aside className="arch-inspector">
+          <p className="arch-note-kicker">{scene.note.kicker}</p>
+          <h3>{scene.note.title}</h3>
+          <p className="arch-where">{scene.note.where}</p>
+          <p>{scene.note.sentence}</p>
+          <NoteList title="Dentro" items={scene.note.inside} onOpen={openItem} />
+          <NoteList title="Liga com" items={scene.note.links} onOpen={openItem} />
+          <NoteList title="Quem depende" items={scene.note.dependents} onOpen={openItem} />
+        </aside>
+      ) : null}
     </div>
+  );
+}
+
+function NoteList({
+  title,
+  items,
+  onOpen,
+}: {
+  title: string;
+  items: NoteItem[];
+  onOpen: (item: NoteItem) => void;
+}) {
+  return (
+    <section>
+      <h4>
+        {title}
+        {items.length ? ` · ${items.length}` : ""}
+      </h4>
+      {items.length === 0 ? (
+        <p className="muted">Nenhum.</p>
+      ) : (
+        <div className="arch-note-list">
+          {items.map((item) => (
+            <button key={`${item.relation}-${item.id}`} type="button" onClick={() => onOpen(item)}>
+              <strong>{item.label}</strong>
+              <span>{item.relation}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
