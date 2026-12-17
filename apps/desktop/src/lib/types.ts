@@ -123,11 +123,16 @@ export type ImpactReport = {
     target_qualified_name: string;
     change_kind: string;
   };
+  found?: boolean;
+  headline?: string;
+  explanation?: string;
+  targets?: Entity[];
   impacted_entities: Entity[];
   edges: Array<{
     from_id: string;
     to_id: string;
     reason: string;
+    role?: string;
   }>;
   files: string[];
   summary: string;
