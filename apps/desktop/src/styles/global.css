@@ -2627,8 +2627,7 @@ a {
 }
 
 .arch-languages,
-.arch-toolbar,
-.arch-hint {
+.arch-toolbar {
   position: absolute;
   z-index: 5;
   left: 0.75rem;
@@ -2671,16 +2670,15 @@ a {
 
 .arch-toolbar {
   top: 0.75rem;
-}
-
-.arch-languages + .arch-toolbar {
-  top: 3.35rem;
-}
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   pointer-events: none;
+}
+
+.arch-languages + .arch-toolbar {
+  top: 3.35rem;
 }
 
 .arch-toolbar > * {
@@ -2717,26 +2715,15 @@ a {
 }
 
 .arch-search {
-  width: min(240px, 40vw);
+  width: min(220px, 36vw);
+  height: 2rem;
+  margin: 0;
+  padding: 0 0.8rem;
+  border: 1px solid var(--border);
   border-radius: 999px;
   background: rgba(10, 10, 10, 0.88);
-}
-
-.arch-hint {
-  top: 3.35rem;
-  margin: 0;
-  max-width: 34rem;
-  padding: 0.45rem 0.7rem;
-  border-radius: 12px;
-  background: rgba(10, 10, 10, 0.72);
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  pointer-events: none;
-}
-
-.arch-languages ~ .arch-hint {
-  top: 6.15rem;
+  color: var(--foreground);
+  font-size: 0.78rem;
 }
 
 .arch-note {
@@ -3705,8 +3692,5 @@ a {
     top: auto;
     width: auto;
     max-height: 42%;
-  }
-  .arch-hint {
-    display: none;
   }
 }
