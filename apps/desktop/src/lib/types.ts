@@ -77,6 +77,13 @@ export type AnalysisResult = {
   entities: Entity[];
   edges: Edge[];
   documents: DocEntity[];
+  name_uses?: Array<{
+    id: string;
+    from_id: string;
+    to_id: string;
+    edge_type: string;
+    payload?: { name?: string };
+  }>;
   graph: {
     nodes: Array<{
       id: string;
