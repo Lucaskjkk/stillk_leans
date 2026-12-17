@@ -8,6 +8,9 @@ const SYMBOL_KINDS = new Set([
   "method",
   "variable",
   "db_table",
+  "struct",
+  "enum",
+  "trait",
 ]);
 
 export type MapFile = {
@@ -32,6 +35,7 @@ export type MapSymbol = {
 export type MapLink = {
   from: string;
   to: string;
+  label: string;
 };
 
 export type NameUse = {
@@ -117,12 +121,22 @@ function languageFromPath(path: string): string {
 }
 
 function toneFor(kind: string): string {
-  if (kind === "class" || kind === "django_model") return "class";
+  if (kind === "class" || kind === "django_model" || kind === "struct" || kind === "enum" || kind === "trait") {
+    return "class";
+  }
   if (kind === "method") return "method";
   if (kind === "variable") return "variable";
   if (kind === "db_table") return "table";
   if (kind === "file") return "file";
   return "function";
+}
+
+function linkLabel(edge: Edge): string {
+  const relation = edge.payload?.relation;
+  if (relation === "package") return "pacote";
+  if (relation === "table") return "usa";
+  if (relation === "module") return "módulo";
+  return "importa";
 }
 
 export function buildArchitectureMap(analysis: AnalysisResult | null | undefined): ArchitectureMap {
@@ -187,7 +201,7 @@ export function buildArchitectureMap(analysis: AnalysisResult | null | undefined
     const key = `${link.from}->${link.to}`;
     if (seenLinks.has(key)) continue;
     seenLinks.add(key);
-    fileLinks.push(link);
+    fileLinks.push({ ...link, label: linkLabel(edge) });
   }
 
   const uses: NameUse[] = [];
@@ -214,7 +228,7 @@ export function buildArchitectureMap(analysis: AnalysisResult | null | undefined
   };
 }
 
-function fileLink(byId: Map<string, Entity>, edge: Edge): MapLink | null {
+function fileLink(byId: Map<string, Entity>, edge: Edge): Omit<MapLink, "label"> | null {
   const from = byId.get(edge.from_id);
   const to = byId.get(edge.to_id);
   if (!from?.file_path || !to?.file_path) return null;
@@ -243,20 +257,12 @@ export function noteForFile(map: ArchitectureMap, fileId: string): ArchNote | nu
       kind: "symbol" as const,
       relation: "contém",
     }));
-  const links = uniqueFiles(
-    map.fileLinks.filter((link) => link.from === fileId).map((link) => link.to),
-    map,
-    "importa",
-  );
-  const dependents = uniqueFiles(
-    map.fileLinks.filter((link) => link.to === fileId).map((link) => link.from),
-    map,
-    "importado por",
-  );
+  const links = linkedFiles(map, fileId, "out");
+  const dependents = linkedFiles(map, fileId, "in");
   const linked = links.length + dependents.length;
   const sentence =
     linked === 0
-      ? `${file.name} não importa outro arquivo do projeto. O que importa está dentro dele.`
+      ? `${file.name} não se liga a outro arquivo do projeto. O que ele contém está dentro.`
       : `${file.name} conversa com ${plural(linked, "arquivo", "arquivos")}. Abra para ver o que existe dentro e o que cada parte faz.`;
   return {
     title: file.name,
@@ -320,18 +326,27 @@ export function noteForSymbol(map: ArchitectureMap, symbolId: string): ArchNote 
   };
 }
 
-function uniqueFiles(paths: string[], map: ArchitectureMap, relation: string): NoteItem[] {
+function inboundLabel(label: string): string {
+  if (label === "pacote") return "mesmo pacote";
+  if (label === "usa") return "usado por";
+  if (label === "módulo") return "declarado por";
+  return "importado por";
+}
+
+function linkedFiles(map: ArchitectureMap, fileId: string, direction: "out" | "in"): NoteItem[] {
   const seen = new Set<string>();
   const items: NoteItem[] = [];
-  for (const path of paths) {
-    if (seen.has(path)) continue;
-    seen.add(path);
-    const file = map.files.find((item) => item.id === path);
+  for (const link of map.fileLinks) {
+    const other = direction === "out" ? (link.from === fileId ? link.to : null) : link.to === fileId ? link.from : null;
+    if (!other || seen.has(other)) continue;
+    seen.add(other);
+    const file = map.files.find((item) => item.id === other);
+    if (!file) continue;
     items.push({
-      id: path,
-      label: file?.name || fileBasename(path),
+      id: file.id,
+      label: file.name,
       kind: "file",
-      relation,
+      relation: direction === "out" ? link.label : inboundLabel(link.label),
     });
   }
   return items;
@@ -451,7 +466,7 @@ export function sceneFor(
   if (focusFile && scoped.files.some((file) => file.id === focusFile)) {
     return fileScene(scoped, focusFile);
   }
-  return filesScene(scoped, options.query ?? "", options.limit ?? 36);
+  return filesScene(scoped, options.query ?? "", options.limit ?? 64);
 }
 
 function filesScene(map: ArchitectureMap, query: string, limit: number): Scene {
@@ -471,6 +486,20 @@ function filesScene(map: ArchitectureMap, query: string, limit: number): Scene {
     : ranked;
   const shown = matched.slice(0, limit);
   const visible = new Set(shown.map((file) => file.id));
+  for (const link of map.fileLinks) {
+    const missing = visible.has(link.from) && !visible.has(link.to)
+      ? link.to
+      : visible.has(link.to) && !visible.has(link.from)
+        ? link.from
+        : null;
+    if (!missing || visible.has(missing)) continue;
+    if (visible.size >= limit + 24) break;
+    const partner = map.files.find((file) => file.id === missing);
+    if (!partner) continue;
+    if (q && !matched.some((file) => file.id === partner.id)) continue;
+    visible.add(partner.id);
+    shown.push(partner);
+  }
   const byFolder = new Map<string, MapFile[]>();
   for (const file of shown) {
     const list = byFolder.get(file.folder) ?? [];
@@ -489,8 +518,8 @@ function filesScene(map: ArchitectureMap, query: string, limit: number): Scene {
         kicker: languageLabel(file.language),
         meta: folder === "." ? "raiz" : folder,
         tone: "file",
-        x: column * 250,
-        y: row * 108,
+        x: column * 340,
+        y: row * 150,
       });
     });
     column += 1;
@@ -502,7 +531,7 @@ function filesScene(map: ArchitectureMap, query: string, limit: number): Scene {
       id: `importa:${link.from}->${link.to}`,
       source: `file:${link.from}`,
       target: `file:${link.to}`,
-      label: "importa",
+      label: link.label,
     });
   }
   return {
@@ -536,9 +565,9 @@ function fileScene(map: ArchitectureMap, fileId: string): Scene {
     meta: neighbor.folder === "." ? "raiz" : neighbor.folder,
     tone: "file",
     x: 0,
-    y: index * 108,
+    y: index * 150,
   }));
-  const centerY = Math.max(0, ((neighbors.length - 1) * 108) / 2);
+  const centerY = Math.max(0, ((neighbors.length - 1) * 150) / 2);
   nodes.push({
     id: `file:${file.id}`,
     refKind: "file",
@@ -547,7 +576,7 @@ function fileScene(map: ArchitectureMap, fileId: string): Scene {
     kicker: languageLabel(file.language),
     meta: "arquivo aberto",
     tone: "file",
-    x: 280,
+    x: 380,
     y: centerY,
   });
   const symbols = map.symbols
@@ -556,12 +585,12 @@ function fileScene(map: ArchitectureMap, fileId: string): Scene {
   const tops = symbols.filter((symbol) => !symbol.parentId);
   let rowY = 0;
   for (const symbol of tops) {
-    nodes.push(symbolNode(symbol, 620, rowY));
+    nodes.push(symbolNode(symbol, 780, rowY));
     const children = symbols.filter((item) => item.parentId === symbol.id);
     children.forEach((child, index) => {
-      nodes.push(symbolNode(child, 880, rowY + index * 96));
+      nodes.push(symbolNode(child, 1100, rowY + index * 120));
     });
-    rowY += Math.max(108, children.length * 96 + 12);
+    rowY += Math.max(150, children.length * 120 + 16);
   }
   const edges: SceneEdge[] = [];
   const visibleFiles = new Set([fileId, ...neighbors.map((item) => item.id)]);
@@ -572,7 +601,7 @@ function fileScene(map: ArchitectureMap, fileId: string): Scene {
       id: `importa:${link.from}->${link.to}`,
       source: `file:${link.from}`,
       target: `file:${link.to}`,
-      label: "importa",
+      label: link.label,
     });
   }
   for (const symbol of symbols) {

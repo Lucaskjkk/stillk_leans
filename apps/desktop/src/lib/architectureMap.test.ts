@@ -159,6 +159,56 @@ describe("architecture map", () => {
     expect(typescript.nodes.some((node) => node.title === "prices.ts")).toBe(true);
   });
 
+  it("keeps the other end of a package link on the map", () => {
+    const go = buildArchitectureMap({
+      ...analysis,
+      entities: [
+        {
+          id: "a",
+          kind: "module",
+          name: "a",
+          qualified_name: "demo",
+          file_path: "a.go",
+          line_start: 1,
+          line_end: 2,
+          language: "go",
+        },
+        {
+          id: "b",
+          kind: "module",
+          name: "b",
+          qualified_name: "demo",
+          file_path: "b.go",
+          line_start: 1,
+          line_end: 2,
+          language: "go",
+        },
+        {
+          id: "c",
+          kind: "module",
+          name: "c",
+          qualified_name: "other",
+          file_path: "c.go",
+          line_start: 1,
+          line_end: 2,
+          language: "go",
+        },
+      ],
+      edges: [
+        {
+          id: "pkg",
+          from_id: "a",
+          to_id: "b",
+          edge_type: "imports",
+          payload: { relation: "package", external: false },
+        },
+      ],
+    });
+    const scene = sceneFor(go, { limit: 1, language: "go" });
+    expect(scene.nodes.map((node) => node.title).sort()).toEqual(["a.go", "b.go"]);
+    expect(scene.edges.map((edge) => edge.label)).toEqual(["pacote"]);
+  });
+
   it("shows who a function reaches when it is opened", () => {
     const scene = sceneFor(map, { focusSymbol: "discount" });
     expect(scene.note?.sentence).toContain("ProductCard");

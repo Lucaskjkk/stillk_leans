@@ -251,7 +251,7 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
         <p className="arch-hint">
           {languages.find((item) => item.id === activeLanguage)?.fileCount === 0
             ? "Essa linguagem aparece no projeto, mas nenhum arquivo dela entrou no mapa."
-            : "Cada cartão é um arquivo desta linguagem. A linha diz quem importa quem. Clique para abrir o que tem dentro."}
+            : "Cada cartão é um arquivo desta linguagem. A linha diz o que liga um arquivo ao outro: importa, módulo, pacote ou uso. Clique para abrir o que tem dentro."}
           {scene.hiddenCount > 0
             ? ` Mostrando ${scene.nodes.length} de ${scene.nodes.length + scene.hiddenCount}.`
             : ""}
@@ -263,7 +263,7 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
         edges={flow.edges}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.18 }}
+        fitViewOptions={{ padding: 0.28 }}
         minZoom={0.2}
         nodesDraggable={!compact}
         nodesConnectable={false}

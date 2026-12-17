@@ -149,6 +149,8 @@ fn collect_import_targets(source: &str) -> Vec<(String, u32)> {
         for name in names {
             let target = if from_mod.is_empty() {
                 name
+            } else if from_mod.ends_with('.') || from_mod.chars().all(|ch| ch == '.') {
+                format!("{from_mod}{name}")
             } else {
                 format!("{from_mod}.{name}")
             };

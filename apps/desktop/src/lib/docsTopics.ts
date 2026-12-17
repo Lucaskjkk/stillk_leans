@@ -151,6 +151,14 @@ export function kindLabel(kind: string): string {
       return "método";
     case "variable":
       return "variável";
+    case "struct":
+      return "estrutura";
+    case "enum":
+      return "enum";
+    case "trait":
+      return "trait";
+    case "db_table":
+      return "tabela";
     default:
       return kind || "doc";
   }
