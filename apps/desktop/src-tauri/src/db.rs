@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 
@@ -19,6 +19,7 @@ pub struct Workspace {
     pub id: String,
     pub name: String,
     pub created_at: String,
+    pub local_path: Option<String>,
     pub members: Vec<WorkspaceMember>,
 }
 
@@ -83,19 +84,61 @@ pub struct BootstrapState {
     pub onboarding: String,
 }
 
-fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("app data dir: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("create app data dir: {e}"))?;
-    Ok(dir.join("stillk_lens.sqlite3"))
+pub fn user_data_root(home: &Path) -> PathBuf {
+    home.join("Stillk Lens")
+}
+
+fn data_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let root = match app.path().home_dir() {
+        Ok(home) => user_data_root(&home),
+        Err(_) => app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("pasta do usuário: {e}"))?,
+    };
+    std::fs::create_dir_all(root.join("workspaces"))
+        .map_err(|e| format!("criar pasta local: {e}"))?;
+    Ok(root)
+}
+
+fn copy_if_present(from: &Path, to: &Path) {
+    if from.is_file() && !to.exists() {
+        let _ = std::fs::copy(from, to);
+    }
+}
+
+fn import_legacy_database(app: &AppHandle, root: &Path) -> Result<(), String> {
+    let dest = root.join("stillk_lens.sqlite3");
+    if dest.exists() {
+        return Ok(());
+    }
+    let Ok(app_dir) = app.path().app_data_dir() else {
+        return Ok(());
+    };
+    let src = app_dir.join("stillk_lens.sqlite3");
+    if !src.is_file() {
+        return Ok(());
+    }
+    std::fs::copy(&src, &dest).map_err(|e| format!("copiar banco local: {e}"))?;
+    copy_if_present(
+        &PathBuf::from(format!("{}-wal", src.display())),
+        &PathBuf::from(format!("{}-wal", dest.display())),
+    );
+    copy_if_present(
+        &PathBuf::from(format!("{}-shm", src.display())),
+        &PathBuf::from(format!("{}-shm", dest.display())),
+    );
+    Ok(())
 }
 
 pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
-    let path = db_path(app)?;
-    let conn = Connection::open(path).map_err(|e| format!("open sqlite: {e}"))?;
+    let root = data_root(app)?;
+    import_legacy_database(app, &root)?;
+    let conn = Connection::open(root.join("stillk_lens.sqlite3"))
+        .map_err(|e| format!("open sqlite: {e}"))?;
     apply_schema(&conn)?;
+    set_meta(&conn, "data_root", &root.to_string_lossy())?;
+    ensure_workspace_folders(&conn, &root)?;
     Ok(conn)
 }
 
@@ -208,6 +251,7 @@ fn apply_schema(conn: &Connection) -> Result<(), String> {
     .map_err(|e| format!("migrate sqlite: {e}"))?;
     // Lightweight migration for older alpha DBs
     let _ = conn.execute("ALTER TABLE projects ADD COLUMN workspace_id TEXT", []);
+    let _ = conn.execute("ALTER TABLE workspaces ADD COLUMN local_path TEXT", []);
     let _ = conn.execute("ALTER TABLE pending_repos ADD COLUMN title TEXT", []);
     let _ = conn.execute(
         "CREATE TABLE IF NOT EXISTS app_meta (
@@ -497,12 +541,14 @@ fn read_workspace_row(
     id: &str,
     name: String,
     created_at: String,
+    local_path: Option<String>,
 ) -> Result<Workspace, String> {
     let members = workspace_members_for(conn, id)?;
     Ok(Workspace {
         id: id.to_string(),
         name,
         created_at,
+        local_path: local_path.filter(|path| !path.trim().is_empty()),
         members,
     })
 }
@@ -547,17 +593,20 @@ pub fn get_workspace_by_id(
 ) -> Result<Option<Workspace>, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     match conn.query_row(
-        "SELECT id, name, created_at FROM workspaces WHERE id = ?1",
+        "SELECT id, name, created_at, local_path FROM workspaces WHERE id = ?1",
         params![workspace_id],
         |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
             ))
         },
     ) {
-        Ok((id, name, created_at)) => Ok(Some(read_workspace_row(&conn, &id, name, created_at)?)),
+        Ok((id, name, created_at, local_path)) => Ok(Some(read_workspace_row(
+            &conn, &id, name, created_at, local_path,
+        )?)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
@@ -566,7 +615,7 @@ pub fn get_workspace_by_id(
 pub fn list_workspaces(db: &State<DbState>) -> Result<Vec<Workspace>, String> {
     let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, name, created_at FROM workspaces ORDER BY created_at ASC")
+        .prepare("SELECT id, name, created_at, local_path FROM workspaces ORDER BY created_at ASC")
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| {
@@ -574,14 +623,17 @@ pub fn list_workspaces(db: &State<DbState>) -> Result<Vec<Workspace>, String> {
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
             ))
         })
         .map_err(|e| e.to_string())?;
 
     let mut workspaces = Vec::new();
     for row in rows {
-        let (id, name, created_at) = row.map_err(|e| e.to_string())?;
-        workspaces.push(read_workspace_row(&conn, &id, name, created_at)?);
+        let (id, name, created_at, local_path) = row.map_err(|e| e.to_string())?;
+        workspaces.push(read_workspace_row(
+            &conn, &id, name, created_at, local_path,
+        )?);
     }
     Ok(workspaces)
 }
@@ -632,6 +684,123 @@ pub fn set_active_workspace(db: &State<DbState>, workspace_id: &str) -> Result<W
     get_workspace_by_id(db, workspace_id)?.ok_or_else(|| "workspace não encontrado".into())
 }
 
+pub fn workspace_folder_name(name: &str, id: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.chars() {
+        if slug.len() >= 40 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if (ch == '-' || ch == '_' || ch.is_whitespace()) && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_matches('-');
+    let short: String = id
+        .chars()
+        .filter(|ch| ch.is_ascii_hexdigit())
+        .take(8)
+        .collect();
+    let short = if short.is_empty() {
+        "workspace".to_string()
+    } else {
+        short
+    };
+    if slug.is_empty() {
+        format!("workspace-{short}")
+    } else {
+        format!("{slug}-{short}")
+    }
+}
+
+fn write_workspace_marker(dir: &Path, id: &str, name: &str) -> Result<(), String> {
+    let file = dir.join("stillk-workspace.json");
+    if file.exists() {
+        return Ok(());
+    }
+    let body = serde_json::to_string_pretty(&serde_json::json!({
+        "id": id,
+        "name": name,
+    }))
+    .map_err(|e| e.to_string())?;
+    std::fs::write(file, body).map_err(|e| format!("gravar workspace: {e}"))
+}
+
+fn ensure_workspace_folders(conn: &Connection, root: &Path) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare("SELECT id, name, local_path FROM workspaces")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    drop(stmt);
+    for (id, name, path) in rows {
+        let folder = match path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            Some(existing) => PathBuf::from(existing),
+            None => {
+                let folder = root
+                    .join("workspaces")
+                    .join(workspace_folder_name(&name, &id));
+                conn.execute(
+                    "UPDATE workspaces SET local_path = ?1 WHERE id = ?2",
+                    params![folder.to_string_lossy().to_string(), id],
+                )
+                .map_err(|e| e.to_string())?;
+                folder
+            }
+        };
+        std::fs::create_dir_all(&folder).map_err(|e| format!("criar pasta do workspace: {e}"))?;
+        write_workspace_marker(&folder, &id, &name)?;
+    }
+    Ok(())
+}
+
+pub fn checkout_dir(local_path: Option<&str>, data_root: &Path) -> PathBuf {
+    match local_path.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(path) => PathBuf::from(path).join("checkouts"),
+        None => data_root.join("checkouts"),
+    }
+}
+
+pub fn checkout_base_for_project(db: &State<DbState>, project_id: &str) -> Result<PathBuf, String> {
+    let conn = db.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let workspace_id: Option<String> = match conn.query_row(
+        "SELECT workspace_id FROM projects WHERE id = ?1",
+        params![project_id],
+        |row| row.get(0),
+    ) {
+        Ok(id) => id,
+        Err(rusqlite::Error::QueryReturnedNoRows) => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let local_path = workspace_id.as_deref().and_then(|id| {
+        conn.query_row(
+            "SELECT local_path FROM workspaces WHERE id = ?1",
+            params![id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .ok()
+        .flatten()
+    });
+    let root = get_meta(&conn, "data_root")?.unwrap_or_else(|| ".".to_string());
+    let base = checkout_dir(local_path.as_deref(), Path::new(&root));
+    std::fs::create_dir_all(&base).map_err(|e| format!("criar pasta de checkout: {e}"))?;
+    Ok(base)
+}
+
 pub fn create_workspace(
     db: &State<DbState>,
     id: &str,
@@ -672,6 +841,19 @@ pub fn create_workspace(
             params![id],
         )
         .map_err(|e| e.to_string())?;
+        if let Some(root) = get_meta(&conn, "data_root")? {
+            let folder = Path::new(&root)
+                .join("workspaces")
+                .join(workspace_folder_name(trimmed_name, id));
+            std::fs::create_dir_all(&folder)
+                .map_err(|e| format!("criar pasta do workspace: {e}"))?;
+            write_workspace_marker(&folder, id, trimmed_name)?;
+            conn.execute(
+                "UPDATE workspaces SET local_path = ?1 WHERE id = ?2",
+                params![folder.to_string_lossy().to_string(), id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
         set_meta(&conn, ACTIVE_WORKSPACE_KEY, id)?;
     }
     get_workspace_by_id(db, id)?.ok_or_else(|| "workspace não encontrado".into())
@@ -1277,5 +1459,30 @@ mod tests {
         assert!(in_b.is_empty());
         assert_eq!(list_pending_repos_in(&conn, "ws-a").unwrap().len(), 1);
         assert!(list_pending_repos_in(&conn, "ws-b").unwrap().is_empty());
+    }
+
+    #[test]
+    fn workspace_gets_a_folder_on_the_user_machine() {
+        let root = std::env::temp_dir().join(format!("stillk-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("workspaces")).unwrap();
+        let conn = Connection::open(root.join("stillk_lens.sqlite3")).unwrap();
+        apply_schema(&conn).unwrap();
+        set_meta(&conn, "data_root", &root.to_string_lossy()).unwrap();
+        insert_workspace(&conn, "abc12345", "Core Platform");
+        ensure_workspace_folders(&conn, &root).unwrap();
+        let path: String = conn
+            .query_row(
+                "SELECT local_path FROM workspaces WHERE id = 'abc12345'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let folder = PathBuf::from(&path);
+        assert!(folder.starts_with(root.join("workspaces")));
+        assert!(folder.join("stillk-workspace.json").is_file());
+        let checkout = checkout_dir(Some(&path), &root);
+        assert_eq!(checkout, folder.join("checkouts"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

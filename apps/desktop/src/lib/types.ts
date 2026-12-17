@@ -13,6 +13,7 @@ export type Workspace = {
   id: string;
   name: string;
   created_at: string;
+  local_path?: string | null;
   members: WorkspaceMember[];
 };
 

@@ -146,13 +146,13 @@ fn update_project_settings(
 }
 
 #[tauri::command]
-fn analysis_root(app: &tauri::AppHandle, root_path: &str) -> Result<std::path::PathBuf, String> {
+fn analysis_root(
+    db: &tauri::State<DbState>,
+    project_id: &str,
+    root_path: &str,
+) -> Result<std::path::PathBuf, String> {
     if remote_project_record(root_path).is_some() {
-        let base = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("app data dir: {e}"))?
-            .join("checkouts");
+        let base = db::checkout_base_for_project(db, project_id)?;
         return ensure_remote_checkout(&base, root_path);
     }
     resolve_project_root(root_path)
@@ -160,14 +160,13 @@ fn analysis_root(app: &tauri::AppHandle, root_path: &str) -> Result<std::path::P
 
 #[tauri::command]
 fn analyze_project(
-    app: tauri::AppHandle,
     db: tauri::State<DbState>,
     project_id: String,
     root_path: String,
     postgres_dsn: Option<String>,
     postgres_schema: Option<String>,
 ) -> Result<Value, String> {
-    let resolved = analysis_root(&app, &root_path)?;
+    let resolved = analysis_root(&db, &project_id, &root_path)?;
     let result = engine::analyze_project(
         &resolved.to_string_lossy(),
         postgres_dsn.filter(|s| !s.trim().is_empty()),
@@ -187,14 +186,13 @@ fn get_latest_analysis(
 
 #[tauri::command]
 fn run_impact(
-    app: tauri::AppHandle,
     db: tauri::State<DbState>,
     project_id: String,
     root_path: String,
     target_qualified_name: String,
     change_kind: String,
 ) -> Result<Value, String> {
-    let resolved = analysis_root(&app, &root_path)?;
+    let resolved = analysis_root(&db, &project_id, &root_path)?;
     let analysis = db::latest_result(&db, &project_id)?;
     let report = engine::impact_query(
         &resolved.to_string_lossy(),

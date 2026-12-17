@@ -389,7 +389,7 @@ export function Sidebar({
           open={creatingWorkspace}
           suggestedTitle=""
           heading="Novo workspace"
-          description="Crie outro workspace local para organizar collections e remotos."
+          description="O workspace novo ganha uma pasta neste computador."
           fieldLabel="Nome"
           placeholder="ex.: axis, client-a"
           confirmLabel="Criar"
