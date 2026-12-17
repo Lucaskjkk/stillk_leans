@@ -247,16 +247,6 @@ export function DependencyGraph({ analysis, busy, compact }: Props) {
           ) : null}
         </div>
       ) : null}
-      {!compact && !focusFile ? (
-        <p className="arch-hint">
-          {languages.find((item) => item.id === activeLanguage)?.fileCount === 0
-            ? "Essa linguagem aparece no projeto, mas nenhum arquivo dela entrou no mapa."
-            : "Cada cartão é um arquivo desta linguagem. A linha diz o que liga um arquivo ao outro: importa, módulo, pacote ou uso. Clique para abrir o que tem dentro."}
-          {scene.hiddenCount > 0
-            ? ` Mostrando ${scene.nodes.length} de ${scene.nodes.length + scene.hiddenCount}.`
-            : ""}
-        </p>
-      ) : null}
       <ReactFlow
         key={`${compact ? "c" : "f"}:${activeLanguage ?? ""}:${focusFile ?? ""}:${focusSymbol ?? ""}:${query}`}
         nodes={flow.nodes}

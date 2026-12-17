@@ -61,6 +61,8 @@ describe("DependencyGraph", () => {
     render(<DependencyGraph analysis={analysis} />);
     expect(screen.getByText("prices.ts")).toBeTruthy();
     expect(screen.getByText("page.tsx")).toBeTruthy();
+    expect(screen.getByLabelText("Buscar arquivo")).toBeTruthy();
+    expect(screen.queryByText(/Cada cartão é um arquivo/i)).toBeNull();
 
     fireEvent.click(screen.getByText("prices.ts"));
 
