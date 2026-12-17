@@ -12,6 +12,8 @@ pub mod javascript;
 pub mod models;
 pub mod project;
 pub mod python;
+pub mod rust;
+pub mod sql;
 
 pub use impact::impact_query;
 pub use project::analyze_project;
@@ -237,5 +239,128 @@ mod tests {
         let names: Vec<_> = langs.iter().filter_map(|v| v.as_str()).collect();
         assert!(names.contains(&"rust"));
         assert!(names.contains(&"sql"));
+    }
+
+    #[test]
+    fn connects_files_in_each_language() {
+        let python = analyze_project(&fixtures_root().join("sample_app").to_string_lossy(), &[])
+            .expect("python");
+        assert!(
+            internal_link(&python, "services.py", "models.py"),
+            "python import should land on models.py"
+        );
+
+        let go =
+            analyze_project(&fixtures_root().join("sample_go").to_string_lossy(), &[]).expect("go");
+        assert!(
+            internal_link(&go, "main.go", "handlers/user.go"),
+            "go import should land on the handlers package"
+        );
+
+        let rust_dir = std::env::temp_dir().join(format!("stillk-rust-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&rust_dir);
+        std::fs::create_dir_all(rust_dir.join("src")).unwrap();
+        std::fs::write(rust_dir.join("src/lib.rs"), "mod handlers;\nmod app;\n").unwrap();
+        std::fs::write(rust_dir.join("src/handlers.rs"), "pub fn run() {}\n").unwrap();
+        std::fs::write(
+            rust_dir.join("src/app.rs"),
+            "use crate::handlers::run;\npub fn start() { run(); }\n",
+        )
+        .unwrap();
+        let rust = analyze_project(&rust_dir.to_string_lossy(), &[]).expect("rust");
+        let _ = std::fs::remove_dir_all(&rust_dir);
+        assert!(internal_link(&rust, "src/lib.rs", "src/handlers.rs"));
+        assert!(internal_link(&rust, "src/lib.rs", "src/app.rs"));
+        assert!(internal_link(&rust, "src/app.rs", "src/handlers.rs"));
+
+        let sql_dir = std::env::temp_dir().join(format!("stillk-sql-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&sql_dir);
+        std::fs::create_dir_all(&sql_dir).unwrap();
+        std::fs::write(
+            sql_dir.join("schema.sql"),
+            "create table prices (id int);\n",
+        )
+        .unwrap();
+        std::fs::write(sql_dir.join("report.sql"), "select id from prices;\n").unwrap();
+        let sql = analyze_project(&sql_dir.to_string_lossy(), &[]).expect("sql");
+        let _ = std::fs::remove_dir_all(&sql_dir);
+        assert!(internal_link(&sql, "report.sql", "schema.sql"));
+
+        let py_dir = std::env::temp_dir().join(format!("stillk-py-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&py_dir);
+        std::fs::create_dir_all(py_dir.join("pkg")).unwrap();
+        std::fs::write(py_dir.join("pkg/__init__.py"), "").unwrap();
+        std::fs::write(py_dir.join("pkg/models.py"), "class Item:\n    pass\n").unwrap();
+        std::fs::write(py_dir.join("pkg/app.py"), "from .models import Item\n").unwrap();
+        let relative = analyze_project(&py_dir.to_string_lossy(), &[]).expect("relative python");
+        let _ = std::fs::remove_dir_all(&py_dir);
+        assert!(internal_link(&relative, "pkg/app.py", "pkg/models.py"));
+
+        let go_dir = std::env::temp_dir().join(format!("stillk-gopkg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&go_dir);
+        std::fs::create_dir_all(&go_dir).unwrap();
+        std::fs::write(
+            go_dir.join("go.mod"),
+            "module example.com/demo\n\ngo 1.22\n",
+        )
+        .unwrap();
+        std::fs::write(go_dir.join("a.go"), "package demo\nfunc A() {}\n").unwrap();
+        std::fs::write(go_dir.join("b.go"), "package demo\nfunc B() {}\n").unwrap();
+        let same_pkg = analyze_project(&go_dir.to_string_lossy(), &[]).expect("go package");
+        let _ = std::fs::remove_dir_all(&go_dir);
+        assert!(internal_link(&same_pkg, "a.go", "b.go"));
+    }
+
+    fn internal_link(
+        result: &serde_json::Map<String, serde_json::Value>,
+        from: &str,
+        to: &str,
+    ) -> bool {
+        let entities = result
+            .get("entities")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let path_of = |id: &str| {
+            entities.iter().find_map(|entity| {
+                let entity_id = entity.get("id").and_then(|value| value.as_str())?;
+                if entity_id != id {
+                    return None;
+                }
+                entity
+                    .get("file_path")
+                    .and_then(|value| value.as_str())
+                    .map(str::to_string)
+            })
+        };
+        let matches =
+            |path: &str, suffix: &str| path == suffix || path.ends_with(&format!("/{suffix}"));
+        result
+            .get("edges")
+            .and_then(|value| value.as_array())
+            .is_some_and(|edges| {
+                edges.iter().any(|edge| {
+                    let kind = edge.get("edge_type").and_then(|value| value.as_str());
+                    let external = edge
+                        .get("payload")
+                        .and_then(|payload| payload.get("external"))
+                        .and_then(|value| value.as_bool());
+                    if kind != Some("imports") || external != Some(false) {
+                        return false;
+                    }
+                    let left = edge
+                        .get("from_id")
+                        .and_then(|value| value.as_str())
+                        .and_then(path_of)
+                        .unwrap_or_default();
+                    let right = edge
+                        .get("to_id")
+                        .and_then(|value| value.as_str())
+                        .and_then(path_of)
+                        .unwrap_or_default();
+                    (matches(&left, from) && matches(&right, to))
+                        || (matches(&left, to) && matches(&right, from))
+                })
+            })
     }
 }
