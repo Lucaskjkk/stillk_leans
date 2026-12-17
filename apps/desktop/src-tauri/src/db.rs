@@ -142,7 +142,7 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     Ok(conn)
 }
 
-fn apply_schema(conn: &Connection) -> Result<(), String> {
+pub(crate) fn apply_schema(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         r#"
         PRAGMA foreign_keys = ON;
@@ -239,6 +239,15 @@ fn apply_schema(conn: &Connection) -> Result<(), String> {
           sort_order INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (workspace_id, id)
         );
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_workspace
+          ON chat_messages(workspace_id, created_at);
         CREATE TABLE IF NOT EXISTS app_meta (
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL

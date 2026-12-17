@@ -180,6 +180,19 @@ export type RemoteRepo = {
   title?: string | null;
 };
 
+export type ChatMessage = {
+  id: string;
+  workspaceId: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  createdAt: string;
+};
+
+export type ChatReply = {
+  messages: ChatMessage[];
+  modelError?: string | null;
+};
+
 export type OnboardingStep =
   | "welcome"
   | "login"

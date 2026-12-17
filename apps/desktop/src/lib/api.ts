@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisResult,
   AuthSession,
+  ChatMessage,
+  ChatReply,
   ImpactReport,
   Profile,
   Project,
@@ -208,6 +210,19 @@ export async function summarizeInterconnect(
   return invoke("summarize_interconnect_cmd", {
     analysis: analysis ?? null,
   });
+}
+
+export async function listChatMessages(
+  workspaceId: string,
+): Promise<ChatMessage[]> {
+  return invoke("list_chat_messages", { workspaceId });
+}
+
+export async function sendChatMessage(
+  workspaceId: string,
+  content: string,
+): Promise<ChatReply> {
+  return invoke("send_chat_message", { workspaceId, content });
 }
 
 export async function summarizeProjectInterconnect(

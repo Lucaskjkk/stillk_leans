@@ -1,4 +1,5 @@
 mod analyze;
+mod chat;
 mod db;
 mod domain;
 mod engine;
@@ -305,6 +306,23 @@ fn summarize_interconnect_cmd(analysis: Option<Value>) -> Option<InterconnectSum
 }
 
 #[tauri::command]
+fn list_chat_messages(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+) -> Result<Vec<chat::ChatMessage>, String> {
+    chat::list_messages(&db, &workspace_id)
+}
+
+#[tauri::command]
+fn send_chat_message(
+    db: tauri::State<DbState>,
+    workspace_id: String,
+    content: String,
+) -> Result<chat::ChatReply, String> {
+    chat::send_message(&db, &workspace_id, &content)
+}
+
+#[tauri::command]
 fn summarize_project_interconnect(
     db: tauri::State<DbState>,
     project_id: String,
@@ -354,7 +372,9 @@ pub fn run() {
             clear_pending_repos,
             get_bootstrap_state,
             summarize_interconnect_cmd,
-            summarize_project_interconnect
+            summarize_project_interconnect,
+            list_chat_messages,
+            send_chat_message
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
