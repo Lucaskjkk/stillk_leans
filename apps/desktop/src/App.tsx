@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Ambient } from "./components/Ambient";
+import { AssistantChat } from "./components/AssistantChat";
 import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
@@ -828,6 +829,7 @@ function App() {
               </motion.div>
             </AnimatePresence>
           </main>
+          <AssistantChat workspaceId={workspace.id} />
         </div>
       </div>
 
