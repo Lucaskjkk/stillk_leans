@@ -62,6 +62,7 @@ export function WorkspacePicker({
                   {item.members.length === 0
                     ? "só você"
                     : `${item.members.length}/2 membros`}
+                  {item.local_path ? " · neste computador" : ""}
                 </span>
               </span>
             </button>
@@ -86,7 +87,7 @@ export function WorkspacePicker({
           open={creating}
           suggestedTitle=""
           heading="Novo workspace"
-          description="Crie outro workspace local para organizar collections e remotos."
+          description="O workspace novo ganha uma pasta neste computador."
           fieldLabel="Nome"
           placeholder="ex.: axis, client-a"
           confirmLabel="Criar"

@@ -240,6 +240,16 @@ export function SettingsView({
 
             {section === "workspace" && workspace ? (
               <>
+                {workspace.local_path ? (
+                  <div className="field">
+                    <label htmlFor="settings-ws-path">Pasta neste computador</label>
+                    <input
+                      id="settings-ws-path"
+                      value={workspace.local_path}
+                      readOnly
+                    />
+                  </div>
+                ) : null}
                 <div className="field">
                   <label htmlFor="settings-ws-name">Nome</label>
                   <input
@@ -382,7 +392,7 @@ export function SettingsView({
                       />
                     </div>
                     <p className="muted" style={{ margin: 0 }}>
-                      Alpha: DSN fica no SQLite local. Não sincronize secrets.
+                      A configuração fica na pasta do workspace, neste computador.
                     </p>
                     <div className="actions">
                       <button

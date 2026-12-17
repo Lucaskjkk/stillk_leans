@@ -92,7 +92,7 @@ export function WorkspaceSetupView({
             Monte o espaço do <span className="accent">time</span>
           </h2>
           <p className="lede">
-            Defina seu perfil, o workspace e chame pessoas por e-mail.
+            O workspace é salvo numa pasta neste computador. Defina seu perfil e chame pessoas por e-mail.
             {linkedRepoCount > 0
               ? ` ${linkedRepoCount} repo(s) remoto(s) já conectado(s).`
               : ""}

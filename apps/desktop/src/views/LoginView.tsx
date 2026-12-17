@@ -94,7 +94,7 @@ export function LoginView({ busy, error, onBack, onSignedIn }: Props) {
 
               <div className="oauth-secure">
                 <ShieldCheck size={14} />
-                Login seguro · sessão local até o cloud OAuth
+                A sessão fica neste computador
               </div>
             </div>
           </motion.div>
