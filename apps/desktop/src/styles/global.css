@@ -2626,6 +2626,7 @@ a {
   justify-content: stretch;
 }
 
+.arch-languages,
 .arch-toolbar,
 .arch-hint {
   position: absolute;
@@ -2634,8 +2635,47 @@ a {
   right: 0.75rem;
 }
 
+.arch-languages {
+  top: 0.75rem;
+  display: flex;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  overflow: auto;
+  pointer-events: auto;
+}
+
+.arch-languages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.88);
+  color: var(--muted-foreground);
+  padding: 0.32rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.arch-languages button span {
+  color: #86efac;
+  font-size: 0.72rem;
+}
+
+.arch-languages button.active {
+  color: var(--foreground);
+  border-color: rgba(57, 230, 126, 0.55);
+  background: rgba(57, 230, 126, 0.12);
+}
+
 .arch-toolbar {
   top: 0.75rem;
+}
+
+.arch-languages + .arch-toolbar {
+  top: 3.35rem;
+}
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2693,6 +2733,10 @@ a {
   font-size: 0.75rem;
   line-height: 1.4;
   pointer-events: none;
+}
+
+.arch-languages ~ .arch-hint {
+  top: 6.15rem;
 }
 
 .arch-note {

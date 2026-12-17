@@ -212,4 +212,30 @@ mod tests {
         });
         assert!(internal, "relative JS/TS imports should resolve internally");
     }
+
+    #[test]
+    fn keeps_other_languages_as_files() {
+        let dir = std::env::temp_dir().join(format!("stillk-langs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(dir.join("schema.sql"), "create table prices (id int);\n").unwrap();
+        let result = analyze_project(&dir.to_string_lossy(), &[]).expect("analyze");
+        let _ = std::fs::remove_dir_all(&dir);
+        let entities = result.get("entities").and_then(|v| v.as_array()).unwrap();
+        let paths: Vec<_> = entities
+            .iter()
+            .filter_map(|e| e.get("file_path").and_then(|v| v.as_str()))
+            .collect();
+        assert!(paths.iter().any(|path| path.ends_with("main.rs")));
+        assert!(paths.iter().any(|path| path.ends_with("schema.sql")));
+        let langs = result
+            .get("languages")
+            .and_then(|v| v.get("languages"))
+            .and_then(|v| v.as_array())
+            .unwrap();
+        let names: Vec<_> = langs.iter().filter_map(|v| v.as_str()).collect();
+        assert!(names.contains(&"rust"));
+        assert!(names.contains(&"sql"));
+    }
 }

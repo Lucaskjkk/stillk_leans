@@ -5,7 +5,9 @@ use super::fs::{detect_languages, iter_source_files, language_by_suffix};
 use super::go::{analyze_go_file, analyze_go_mod_deps};
 use super::graph::build_graph;
 use super::javascript::{analyze_js_ts_file, analyze_package_json};
-use super::models::{ensure_within_root, ExtractedEdge, ExtractedEntity};
+use super::models::{
+    empty_payload, ensure_within_root, entity_id, relative_path, ExtractedEdge, ExtractedEntity,
+};
 use super::python::analyze_python_file;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -68,7 +70,8 @@ pub fn analyze_project(
             Some("python") => analyze_python_file(&root, &path)?,
             Some("go") => analyze_go_file(&root, &path, None)?,
             Some("javascript") | Some("typescript") => analyze_js_ts_file(&root, &path)?,
-            _ => continue,
+            Some(language) => file_marker(&root, &path, language),
+            None => continue,
         };
         for entity in file_entities {
             if seen_ids.insert(entity.id.clone()) {
@@ -159,6 +162,31 @@ pub fn analyze_project(
         }),
     );
     Ok(out)
+}
+
+fn file_marker(
+    root: &std::path::Path,
+    path: &std::path::Path,
+    language: &str,
+) -> (Vec<ExtractedEntity>, Vec<ExtractedEdge>) {
+    let rel = relative_path(root, path);
+    let name = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(language)
+        .to_string();
+    let entity = ExtractedEntity {
+        id: entity_id(&["module", language, &rel]),
+        kind: "module".into(),
+        name,
+        qualified_name: rel.replace('/', "."),
+        file_path: rel,
+        line_start: 1,
+        line_end: 1,
+        language: language.into(),
+        payload: empty_payload(),
+    };
+    (vec![entity], vec![])
 }
 
 fn resolve_imports(edges: &mut [ExtractedEdge], entities: &[ExtractedEntity]) {

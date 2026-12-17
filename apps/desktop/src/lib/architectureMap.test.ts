@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildArchitectureMap, sceneFor } from "./architectureMap";
+import { buildArchitectureMap, languagesInMap, sceneFor } from "./architectureMap";
 import type { AnalysisResult } from "./types";
 
 const analysis = {
@@ -127,6 +127,36 @@ describe("architecture map", () => {
       true,
     );
     expect(scene.note?.sentence).toContain("prices.ts");
+  });
+
+  it("lists a tab for each language and hides the others", () => {
+    const mixed = buildArchitectureMap({
+      ...analysis,
+      entities: [
+        ...analysis.entities,
+        {
+          id: "py",
+          kind: "module",
+          name: "billing",
+          qualified_name: "billing",
+          file_path: "billing.py",
+          line_start: 1,
+          line_end: 4,
+          language: "python",
+        },
+      ],
+      languages: { languages: ["typescript", "python", "go"] },
+    });
+    expect(languagesInMap(mixed, ["typescript", "python", "go"]).map((item) => item.id)).toEqual([
+      "typescript",
+      "python",
+      "go",
+    ]);
+    const python = sceneFor(mixed, { language: "python" });
+    expect(python.nodes.map((node) => node.title)).toEqual(["billing.py"]);
+    const typescript = sceneFor(mixed, { language: "typescript" });
+    expect(typescript.nodes.some((node) => node.title === "billing.py")).toBe(false);
+    expect(typescript.nodes.some((node) => node.title === "prices.ts")).toBe(true);
   });
 
   it("shows who a function reaches when it is opened", () => {

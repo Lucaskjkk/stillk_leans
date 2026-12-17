@@ -380,6 +380,57 @@ function whoUses(map: ArchitectureMap, symbol: MapSymbol): MapSymbol[] {
   return found;
 }
 
+const LANGUAGE_ORDER = ["typescript", "javascript", "python", "go", "rust", "sql", "other"];
+
+export type MapLanguage = {
+  id: string;
+  title: string;
+  fileCount: number;
+};
+
+export function languagesInMap(
+  map: ArchitectureMap,
+  detected: string[] = [],
+): MapLanguage[] {
+  const counts = new Map<string, number>();
+  for (const file of map.files) {
+    counts.set(file.language, (counts.get(file.language) ?? 0) + 1);
+  }
+  for (const id of detected) {
+    if (!id || counts.has(id)) continue;
+    counts.set(id, 0);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => {
+      const ao = LANGUAGE_ORDER.indexOf(a[0]);
+      const bo = LANGUAGE_ORDER.indexOf(b[0]);
+      const ar = ao === -1 ? LANGUAGE_ORDER.length : ao;
+      const br = bo === -1 ? LANGUAGE_ORDER.length : bo;
+      if (ar !== br) return ar - br;
+      return b[1] - a[1] || a[0].localeCompare(b[0]);
+    })
+    .map(([id, fileCount]) => ({
+      id,
+      title: languageLabel(id),
+      fileCount,
+    }));
+}
+
+function mapForLanguage(map: ArchitectureMap, language: string | null | undefined): ArchitectureMap {
+  if (!language) return map;
+  const files = map.files.filter((file) => file.language === language);
+  const ids = new Set(files.map((file) => file.id));
+  return {
+    files,
+    symbols: map.symbols.filter((symbol) => ids.has(symbol.filePath)),
+    fileLinks: map.fileLinks.filter((link) => ids.has(link.from) && ids.has(link.to)),
+    uses: map.uses.filter((use) => {
+      const owner = map.symbols.find((symbol) => symbol.id === use.fromId);
+      return owner ? ids.has(owner.filePath) : false;
+    }),
+  };
+}
+
 export function sceneFor(
   map: ArchitectureMap,
   options: {
@@ -387,18 +438,20 @@ export function sceneFor(
     focusSymbol?: string | null;
     query?: string;
     limit?: number | null;
+    language?: string | null;
   },
 ): Scene {
+  const scoped = mapForLanguage(map, options.language);
   const focusFile = options.focusFile ?? null;
   const focusSymbol = options.focusSymbol ?? null;
   if (focusSymbol) {
-    const symbol = map.symbols.find((item) => item.id === focusSymbol);
-    if (symbol) return symbolScene(map, symbol);
+    const symbol = scoped.symbols.find((item) => item.id === focusSymbol);
+    if (symbol) return symbolScene(scoped, symbol);
   }
-  if (focusFile && map.files.some((file) => file.id === focusFile)) {
-    return fileScene(map, focusFile);
+  if (focusFile && scoped.files.some((file) => file.id === focusFile)) {
+    return fileScene(scoped, focusFile);
   }
-  return filesScene(map, options.query ?? "", options.limit ?? 36);
+  return filesScene(scoped, options.query ?? "", options.limit ?? 36);
 }
 
 function filesScene(map: ArchitectureMap, query: string, limit: number): Scene {
