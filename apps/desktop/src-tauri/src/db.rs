@@ -1171,6 +1171,15 @@ fn chrono_now() -> String {
     rfc3339_now()
 }
 
+fn uuid_v4() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{nanos:x}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1269,13 +1278,4 @@ mod tests {
         assert_eq!(list_pending_repos_in(&conn, "ws-a").unwrap().len(), 1);
         assert!(list_pending_repos_in(&conn, "ws-b").unwrap().is_empty());
     }
-}
-
-fn uuid_v4() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("{nanos:x}")
 }
