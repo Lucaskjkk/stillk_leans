@@ -1277,13 +1277,6 @@ a {
   color: var(--foreground);
 }
 
-.ai-chat-spark {
-  position: absolute;
-  top: 0.18rem;
-  right: 0.16rem;
-  color: #39e67e;
-}
-
 .ai-chat {
   position: absolute;
   top: 3.2rem;

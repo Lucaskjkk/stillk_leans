@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { MessageCircle, Send, X } from "lucide-react";
 import { listChatMessages, sendChatMessage } from "../lib/api";
 import type { ChatMessage } from "../lib/types";
 
@@ -74,12 +74,11 @@ export function AssistantChat({ workspaceId }: Props) {
         onClick={() => setOpen((value) => !value)}
       >
         {open ? <X size={16} /> : <MessageCircle size={16} />}
-        {!open ? <Sparkles size={11} className="ai-chat-spark" /> : null}
       </button>
       {open ? (
         <section className="ai-chat" aria-label="Assistente">
           <header className="ai-chat-head">
-            <Sparkles size={14} />
+            <MessageCircle size={14} />
             <strong>Assistente</strong>
           </header>
           <div className="ai-chat-log" ref={listRef}>
