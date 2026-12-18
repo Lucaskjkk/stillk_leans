@@ -24,6 +24,10 @@ jobs:
             os: windows-latest
             args: ""
             rust_target: ""
+          - name: linux
+            os: ubuntu-22.04
+            args: ""
+            rust_target: ""
           - name: macos-arm
             os: macos-latest
             args: "--target aarch64-apple-darwin"
@@ -62,6 +66,18 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri
           key: ${{ matrix.name }}
+
+      - name: Install Linux Tauri deps
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev
 
       - name: Sync Python workspace + schemas
         run: |

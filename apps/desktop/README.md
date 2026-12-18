@@ -28,4 +28,10 @@ pnpm release:desktop
 
 Artifacts land in `releases/<version>-<sha>-<os>-<arch>/`, with a `releases/latest-<os>-<arch>/` pointer.
 
-Every push to `main` (and every `v*` tag) runs `.github/workflows/release-desktop.yml`, which builds Windows + macOS and uploads GitHub Actions artifacts named `stillk-lens-<version>-<sha>-<platform>` (kept 90 days). Tags also attach files to the GitHub Release.
+Every push to `main` (and every `v*` tag) runs `.github/workflows/release-desktop.yml`, which builds:
+
+- Windows: `.exe` (NSIS) + `.msi`
+- Linux: `.AppImage` + `.deb`
+- macOS: `.app` + `.dmg` (arm64 + intel)
+
+Artifacts are named `stillk-lens-<version>-<sha>-<platform>` and kept for 90 days. Tags also attach files to the GitHub Release.
