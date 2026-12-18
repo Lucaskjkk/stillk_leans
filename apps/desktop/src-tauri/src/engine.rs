@@ -94,9 +94,37 @@ fn repo_root() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."))
 }
 
+fn bundled_engine_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    #[cfg(windows)]
+    let name = "stillk-engine.exe";
+    #[cfg(not(windows))]
+    let name = "stillk-engine";
+
+    let next_to_exe = dir.join(name);
+    if next_to_exe.is_file() {
+        return Some(next_to_exe);
+    }
+
+    // Older layouts / resource copies.
+    let resources = dir.join("resources").join(name);
+    if resources.is_file() {
+        return Some(resources);
+    }
+
+    None
+}
+
 fn engine_command() -> (String, Vec<String>) {
     if let Ok(bin) = std::env::var("STILLK_ENGINE_BIN") {
         return (bin, vec!["rpc".to_string()]);
+    }
+    if let Some(bundled) = bundled_engine_path() {
+        return (
+            bundled.to_string_lossy().into_owned(),
+            vec!["rpc".to_string()],
+        );
     }
     let root = repo_root();
     let engine_dir = root.join("engine");

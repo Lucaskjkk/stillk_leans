@@ -20,6 +20,9 @@ build/
 **/target/
 apps/desktop/src-tauri/target/
 
+# PyInstaller sidecar build
+engine/build/
+
 # Desktop release archives (local builds)
 releases/*
 !releases/.gitkeep

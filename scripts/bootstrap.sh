@@ -31,7 +31,12 @@ uv sync --all-packages --dev
 echo "==> generate contracts"
 pnpm generate
 
+echo "==> engine sidecar shim (for tauri externalBin during local dev)"
+chmod +x scripts/build-engine-sidecar.sh
+./scripts/build-engine-sidecar.sh --dev-shim || true
+
 echo "==> bootstrap complete"
-echo "    Desktop: pnpm --filter @stillk/desktop dev"
+echo "    Desktop: pnpm --filter @stillk/desktop tauri dev"
 echo "    Engine:  uv run --directory engine stillk-engine version"
+echo "    Release: pnpm release:desktop"
 echo "    Checks:  ./scripts/check-all.sh"

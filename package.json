@@ -9,6 +9,7 @@
     "dev:desktop": "pnpm --filter @stillk/desktop dev",
     "build:desktop": "pnpm --filter @stillk/desktop build",
     "release:desktop": "./scripts/release-desktop.sh",
+    "build:engine-sidecar": "./scripts/build-engine-sidecar.sh",
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",

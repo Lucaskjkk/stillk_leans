@@ -20,9 +20,12 @@ uv run --directory <repo>/engine stillk-engine rpc
 
 ## Release builds
 
-Local installer/app (macOS on this machine; Windows `.exe` comes from CI):
+Installers bundle a standalone `stillk-engine` sidecar (PyInstaller), so end users do not need Python/`uv`.
+
+Local installer/app:
 
 ```bash
+pnpm build:engine-sidecar   # or --dev-shim for local tauri dev
 pnpm release:desktop
 ```
 
@@ -32,6 +35,6 @@ Every push to `main` (and every `v*` tag) runs `.github/workflows/release-deskto
 
 - Windows: `.exe` (NSIS) + `.msi`
 - Linux: `.AppImage` + `.deb`
-- macOS: `.app` + `.dmg` (arm64 + intel)
+- macOS: `.dmg` / `.app.zip` (arm64 + intel)
 
-Artifacts are named `stillk-lens-<version>-<sha>-<platform>` and kept for 90 days. Tags also attach files to the GitHub Release.
+Artifacts are named `stillk-lens-<version>-<sha>-<platform>` and kept for 90 days. Tags `v*` publish a GitHub Release with the installers attached.

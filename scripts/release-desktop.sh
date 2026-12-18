@@ -29,6 +29,7 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
   fi
   pnpm install
   node scripts/generate-types.mjs
+  ./scripts/build-engine-sidecar.sh
   pnpm --filter @stillk/desktop tauri build
 fi
 
