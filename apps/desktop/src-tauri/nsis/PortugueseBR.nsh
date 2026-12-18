@@ -1,4 +1,4 @@
-﻿LangString addOrReinstall ${LANG_PORTUGUESEBR} "Adicionar ou reinstalar"
+LangString addOrReinstall ${LANG_PORTUGUESEBR} "Adicionar ou reinstalar"
 LangString alreadyInstalled ${LANG_PORTUGUESEBR} "Já instalado"
 LangString alreadyInstalledLong ${LANG_PORTUGUESEBR} "${PRODUCTNAME} ${VERSION} já está instalado. Escolha o que fazer e clique em Avançar."
 LangString appRunning ${LANG_PORTUGUESEBR} "${PRODUCTNAME} está aberto. Feche o programa e tente de novo."
