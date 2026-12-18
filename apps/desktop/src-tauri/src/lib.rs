@@ -1,5 +1,6 @@
 mod analyze;
 mod chat;
+mod chat_model;
 mod db;
 mod domain;
 mod engine;
@@ -318,8 +319,9 @@ fn send_chat_message(
     db: tauri::State<DbState>,
     workspace_id: String,
     content: String,
+    connection: Option<chat::ChatConnection>,
 ) -> Result<chat::ChatReply, String> {
-    chat::send_message(&db, &workspace_id, &content)
+    chat::send_message(&db, &workspace_id, &content, connection)
 }
 
 #[tauri::command]

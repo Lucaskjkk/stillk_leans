@@ -1,11 +1,29 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import { listChatMessages, sendChatMessage } from "../lib/api";
-import type { ChatMessage } from "../lib/types";
+import type { ChatConnection, ChatMessage, ChatProvider } from "../lib/types";
 
 type Props = {
   workspaceId: string;
 };
+
+type ProviderOption = {
+  id: ChatProvider;
+  label: string;
+  model: string;
+};
+
+const PROVIDERS: ProviderOption[] = [
+  { id: "claude", label: "Claude", model: "claude-sonnet-5-5" },
+  { id: "gpt", label: "GPT", model: "gpt-5.4-mini" },
+  { id: "gemini", label: "Gemini", model: "gemini-2.5-flash" },
+  { id: "cursor", label: "Cursor", model: "" },
+  { id: "mistral", label: "Mistral", model: "mistral-small-latest" },
+  { id: "groq", label: "Groq", model: "llama-3.3-70b-versatile" },
+  { id: "openrouter", label: "OpenRouter", model: "openai/gpt-5.4-mini" },
+  { id: "deepseek", label: "DeepSeek", model: "deepseek-chat" },
+  { id: "outro", label: "Outro", model: "" },
+];
 
 export function AssistantChat({ workspaceId }: Props) {
   const [open, setOpen] = useState(false);
@@ -14,7 +32,14 @@ export function AssistantChat({ workspaceId }: Props) {
   const [modelNote, setModelNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<ChatProvider>("claude");
+  const [model, setModel] = useState(PROVIDERS[0].model);
+  const [baseUrl, setBaseUrl] = useState("");
+  const [keyDraft, setKeyDraft] = useState("");
+  const [connectedLabel, setConnectedLabel] = useState<string | null>(null);
+  const sessionRef = useRef<ChatConnection | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const selected = PROVIDERS.find((item) => item.id === provider) ?? PROVIDERS[0];
 
   useEffect(() => {
     setMessages([]);
@@ -41,6 +66,37 @@ export function AssistantChat({ workspaceId }: Props) {
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, open]);
 
+  const connect = (event: FormEvent) => {
+    event.preventDefault();
+    const apiKey = keyDraft.trim();
+    if (apiKey.length < 8) {
+      setError("Cole a chave de API.");
+      return;
+    }
+    const url = baseUrl.trim();
+    if (provider === "outro" && !url.startsWith("https://")) {
+      setError("A URL precisa começar com https://");
+      return;
+    }
+    sessionRef.current = {
+      provider,
+      apiKey,
+      model: model.trim(),
+      baseUrl: provider === "outro" ? url : undefined,
+    };
+    setKeyDraft("");
+    setConnectedLabel(selected.label);
+    setError(null);
+    setModelNote(null);
+  };
+
+  const disconnect = () => {
+    sessionRef.current = null;
+    setConnectedLabel(null);
+    setKeyDraft("");
+    setModelNote(null);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const content = draft.trim();
@@ -48,12 +104,15 @@ export function AssistantChat({ workspaceId }: Props) {
     setBusy(true);
     setError(null);
     setDraft("");
+    const session = sessionRef.current;
     try {
-      const reply = await sendChatMessage(workspaceId, content);
+      const reply = await sendChatMessage(workspaceId, content, session);
       setMessages(reply.messages);
       setModelNote(
         reply.modelError
-          ? "Mensagem salva neste computador. O modelo ainda não está conectado."
+          ? session
+            ? reply.modelError
+            : "Mensagem salva neste computador. O modelo ainda não está conectado."
           : null,
       );
     } catch (cause: unknown) {
@@ -80,11 +139,21 @@ export function AssistantChat({ workspaceId }: Props) {
           <header className="ai-chat-head">
             <MessageCircle size={14} />
             <strong>Assistente</strong>
+            {connectedLabel ? (
+              <span className="ai-chat-status">
+                {connectedLabel}
+                <button type="button" className="btn btn-ghost ai-chat-disconnect" onClick={disconnect}>
+                  Desconectar
+                </button>
+              </span>
+            ) : null}
           </header>
           <div className="ai-chat-log" ref={listRef}>
             {messages.length === 0 ? (
               <p className="ai-chat-empty">
-                Escreva uma mensagem. Ela fica salva neste computador, neste workspace.
+                {connectedLabel
+                  ? "Escreva uma mensagem. A conversa fica neste computador."
+                  : "Nenhuma IA conectada. Cole uma chave para esta sessão."}
               </p>
             ) : (
               messages.map((message) => (
@@ -98,6 +167,79 @@ export function AssistantChat({ workspaceId }: Props) {
               ))
             )}
           </div>
+          {connectedLabel ? null : (
+            <form className="ai-chat-connect" onSubmit={connect}>
+              <p className="ai-chat-empty">
+                A chave fica só nesta janela. O Stillk Lens não grava ela.
+              </p>
+              <label className="field">
+                <span>Provedor</span>
+                <select
+                  aria-label="Provedor"
+                  value={provider}
+                  onChange={(event) => {
+                    const next = event.target.value as ChatProvider;
+                    const option = PROVIDERS.find((item) => item.id === next) ?? PROVIDERS[0];
+                    setProvider(option.id);
+                    setModel(option.model);
+                  }}
+                >
+                  {PROVIDERS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Modelo</span>
+                <input
+                  aria-label="Modelo"
+                  value={model}
+                  placeholder={provider === "cursor" ? "padrão da conta" : "modelo"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setModel(event.target.value)}
+                />
+              </label>
+              {provider === "outro" ? (
+                <label className="field">
+                  <span>URL da API</span>
+                  <input
+                    aria-label="URL da API"
+                    value={baseUrl}
+                    placeholder="https://api.exemplo.com/v1"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                  />
+                </label>
+              ) : null}
+              {provider === "cursor" ? (
+                <p className="ai-chat-empty">
+                  O Cursor responde por um agente sem repositório. Pode demorar um pouco.
+                </p>
+              ) : null}
+              <label className="field">
+                <span>Chave de API</span>
+                <input
+                  aria-label="Chave de API"
+                  type="password"
+                  name="stillk-model-session"
+                  value={keyDraft}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  onChange={(event) => setKeyDraft(event.target.value)}
+                />
+              </label>
+              <button type="submit" className="btn btn-primary ai-chat-connect-btn" disabled={keyDraft.trim().length < 8}>
+                Usar nesta sessão
+              </button>
+            </form>
+          )}
           {modelNote ? <p className="ai-chat-note">{modelNote}</p> : null}
           {error ? <p className="toast-error ai-chat-error">{error}</p> : null}
           <form className="ai-chat-form" onSubmit={(event) => void submit(event)}>

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AnalysisResult,
   AuthSession,
+  ChatConnection,
   ChatMessage,
   ChatReply,
   ImpactReport,
@@ -221,8 +222,13 @@ export async function listChatMessages(
 export async function sendChatMessage(
   workspaceId: string,
   content: string,
+  connection?: ChatConnection | null,
 ): Promise<ChatReply> {
-  return invoke("send_chat_message", { workspaceId, content });
+  return invoke("send_chat_message", {
+    workspaceId,
+    content,
+    connection: connection ?? null,
+  });
 }
 
 export async function summarizeProjectInterconnect(
