@@ -1307,6 +1307,48 @@ a {
   font-size: 0.9rem;
 }
 
+.ai-chat-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.ai-chat-disconnect {
+  height: 1.6rem;
+  padding: 0 0.55rem;
+  font-size: 0.72rem;
+}
+
+.ai-chat-connect {
+  display: grid;
+  gap: 0.45rem;
+  max-height: 58%;
+  overflow: auto;
+  padding: 0.7rem 0.85rem 0.15rem;
+  border-top: 1px solid var(--border);
+}
+
+.ai-chat-connect .field span {
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+
+.ai-chat-connect .field input,
+.ai-chat-connect .field select {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.ai-chat-connect-btn {
+  justify-self: end;
+  min-height: 2rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.78rem;
+}
+
 .ai-chat-log {
   flex: 1;
   min-height: 0;

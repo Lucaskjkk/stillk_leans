@@ -1,25 +1,32 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChatReply } from "../lib/types";
 import { AssistantChat } from "./AssistantChat";
 
 const listChatMessages = vi.fn(async (_workspaceId: string) => []);
-const sendChatMessage = vi.fn(async (_workspaceId: string, _content: string) => ({
-  messages: [
-    {
-      id: "m1",
-      workspaceId: "ws",
-      role: "user",
-      content: "oi",
-      createdAt: "1",
-    },
-  ],
-  modelError: "modelo não conectado",
-}));
+const sendChatMessage = vi.fn(
+  async (
+    _workspaceId: string,
+    _content: string,
+    _connection?: unknown,
+  ): Promise<ChatReply> => ({
+    messages: [
+      {
+        id: "m1",
+        workspaceId: "ws",
+        role: "user",
+        content: "oi",
+        createdAt: "1",
+      },
+    ],
+    modelError: "modelo não conectado",
+  }),
+);
 
 vi.mock("../lib/api", () => ({
   listChatMessages: (workspaceId: string) => listChatMessages(workspaceId),
-  sendChatMessage: (workspaceId: string, content: string) =>
-    sendChatMessage(workspaceId, content),
+  sendChatMessage: (workspaceId: string, content: string, connection?: unknown) =>
+    sendChatMessage(workspaceId, content, connection),
 }));
 
 describe("AssistantChat", () => {
@@ -41,6 +48,58 @@ describe("AssistantChat", () => {
 
     expect(await screen.findByText("oi")).toBeTruthy();
     expect(screen.getByText(/O modelo ainda não está conectado/i)).toBeTruthy();
-    expect(sendChatMessage).toHaveBeenCalledWith("ws", "oi");
+    expect(sendChatMessage).toHaveBeenCalledWith("ws", "oi", null);
+  });
+
+  it("keeps the api key only for the session and sends it with the message", async () => {
+    const secret = "sk-session-secret";
+    sendChatMessage.mockResolvedValueOnce({
+      messages: [
+        {
+          id: "m1",
+          workspaceId: "ws",
+          role: "user",
+          content: "oi",
+          createdAt: "1",
+        },
+        {
+          id: "m2",
+          workspaceId: "ws",
+          role: "assistant",
+          content: "olá",
+          createdAt: "2",
+        },
+      ],
+      modelError: null,
+    });
+    render(<AssistantChat workspaceId="ws" />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir assistente" }));
+    await waitFor(() => expect(listChatMessages).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText("Provedor"), { target: { value: "gpt" } });
+    fireEvent.change(screen.getByLabelText("Chave de API"), { target: { value: secret } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar nesta sessão" }));
+
+    expect(screen.queryByLabelText("Chave de API")).toBeNull();
+    expect(screen.getByText("GPT")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toContain(secret);
+
+    fireEvent.change(screen.getByLabelText("Mensagem para o assistente"), {
+      target: { value: "oi" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    await waitFor(() => expect(sendChatMessage).toHaveBeenCalled());
+    expect(sendChatMessage).toHaveBeenCalledWith("ws", "oi", {
+      provider: "gpt",
+      apiKey: secret,
+      model: "gpt-5.4-mini",
+      baseUrl: undefined,
+    });
+    expect(await screen.findByText("olá")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
+    expect(screen.getByLabelText("Chave de API")).toBeTruthy();
+    expect((screen.getByLabelText("Chave de API") as HTMLInputElement).value).toBe("");
   });
 });
