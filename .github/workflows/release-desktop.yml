@@ -125,11 +125,15 @@ jobs:
           while IFS= read -r dir; do
             found_bundle=1
             echo "Scanning $dir"
+            # Only ship final installers — skip linuxdeploy helpers and deb internals.
             find "$dir" -type f \( \
-              -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o \
-              -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o \
-              -name '*.tar.gz' \
+              -path '*/nsis/*.exe' -o \
+              -path '*/msi/*.msi' -o \
+              -path '*/dmg/*.dmg' -o \
+              -path '*/deb/*.deb' -o \
+              -path '*/rpm/*.rpm' \
             \) -exec cp -v {} "$DEST/" \;
+            find "$dir" -type f -path '*/appimage/*.AppImage' ! -name 'linuxdeploy*' -exec cp -v {} "$DEST/" \;
             # Zip .app bundles so GitHub Releases can attach them
             while IFS= read -r app; do
               base="$(basename "$app")"
