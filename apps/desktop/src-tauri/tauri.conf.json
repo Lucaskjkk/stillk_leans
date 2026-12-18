@@ -26,6 +26,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi", "dmg", "app", "appimage", "deb"],
+    "publisher": "Stillk",
+    "copyright": "Stillk Lens",
+    "shortDescription": "Stillk Lens",
+    "longDescription": "Analisa o projeto neste computador e mostra a arquitetura, a documentação e o impacto das mudanças.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -38,7 +42,23 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR"],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "Stillk",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "nsis/header.bmp",
+        "sidebarImage": "nsis/sidebar.bmp",
+        "installerHooks": "nsis/installer-hooks.nsh",
+        "customLanguageFiles": {
+          "PortugueseBR": "nsis/PortugueseBR.nsh"
+        }
+      },
+      "wix": {
+        "language": "pt-BR",
+        "bannerPath": "nsis/wix-banner.bmp",
+        "dialogImagePath": "nsis/wix-dialog.bmp"
       }
     }
   }
