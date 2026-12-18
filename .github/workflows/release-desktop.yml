@@ -2,12 +2,11 @@ name: Release Desktop
 
 on:
   push:
-    branches: [main, master]
     tags: ["v*"]
   workflow_dispatch:
 
 concurrency:
-  group: release-desktop-${{ github.ref }}
+  group: release-desktop
   cancel-in-progress: true
 
 permissions:
@@ -29,13 +28,13 @@ jobs:
             args: ""
             rust_target: ""
           - name: macos-arm
-            os: macos-14
-            args: "--target aarch64-apple-darwin"
-            rust_target: aarch64-apple-darwin
+            os: macos-latest
+            args: ""
+            rust_target: ""
           - name: macos-intel
             os: macos-13
-            args: "--target x86_64-apple-darwin"
-            rust_target: x86_64-apple-darwin
+            args: ""
+            rust_target: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +190,13 @@ jobs:
             - **macOS:** `.dmg` (and `.app.zip`)
 
             > Unsigned alpha builds — macOS Gatekeeper / Windows SmartScreen may warn on first open.
-          files: artifact-out/${{ env.STAMP }}/*
+          files: |
+            artifact-out/${{ env.STAMP }}/*.exe
+            artifact-out/${{ env.STAMP }}/*.msi
+            artifact-out/${{ env.STAMP }}/*.dmg
+            artifact-out/${{ env.STAMP }}/*.AppImage
+            artifact-out/${{ env.STAMP }}/*.deb
+            artifact-out/${{ env.STAMP }}/*.zip
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

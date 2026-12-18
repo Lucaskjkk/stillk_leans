@@ -31,7 +31,7 @@ pnpm release:desktop
 
 Artifacts land in `releases/<version>-<sha>-<os>-<arch>/`, with a `releases/latest-<os>-<arch>/` pointer.
 
-Every push to `main` (and every `v*` tag) runs `.github/workflows/release-desktop.yml`, which builds:
+Every `v*` tag (and manual `workflow_dispatch`) runs `.github/workflows/release-desktop.yml`, which builds:
 
 - Windows: `.exe` (NSIS) + `.msi`
 - Linux: `.AppImage` + `.deb`
