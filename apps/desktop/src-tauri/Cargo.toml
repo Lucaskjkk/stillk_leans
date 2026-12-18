@@ -1,6 +1,6 @@
 [package]
 name = "stillk-lens"
-version = "0.1.2"
+version = "0.1.3"
 description = "Stillk Lens desktop application"
 authors = ["Lucas Balduino"]
 license = "MIT"
