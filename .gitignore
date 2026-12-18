@@ -20,6 +20,10 @@ build/
 **/target/
 apps/desktop/src-tauri/target/
 
+# Desktop release archives (local builds)
+releases/*
+!releases/.gitkeep
+
 # Generated / local
 *.local
 .DS_Store

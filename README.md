@@ -36,9 +36,12 @@ export PATH="$HOME/Library/pnpm/bin:$HOME/.cargo/bin:$PATH"
 ./scripts/generate-types.mjs    # generate TypeScript contracts
 
 pnpm --filter @stillk/desktop dev
+pnpm release:desktop          # build + save installer under releases/
 uv run --directory engine stillk-engine version
 uv run --directory engine stillk-engine rpc   # JSON-RPC over stdio
 ```
+
+Push to `main` (or tag `v*`) builds Windows `.exe` + macOS installers in GitHub Actions and keeps the artifacts for 90 days.
 
 ## Documentation
 

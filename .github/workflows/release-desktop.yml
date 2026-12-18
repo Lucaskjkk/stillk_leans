@@ -1,0 +1,142 @@
+name: Release Desktop
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            args: ""
+            rust_target: ""
+          - name: macos-arm
+            os: macos-latest
+            args: "--target aarch64-apple-darwin"
+            rust_target: aarch64-apple-darwin
+          - name: macos-intel
+            os: macos-latest
+            args: "--target x86_64-apple-darwin"
+            rust_target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add Rust target
+        if: matrix.rust_target != ''
+        run: rustup target add ${{ matrix.rust_target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: ${{ matrix.name }}
+
+      - name: Sync Python workspace + schemas
+        run: |
+          uv sync --all-packages --dev
+          uv run --directory packages/shared-contracts python ../../scripts/generate-schemas.py
+
+      - name: Install JS deps + generate types
+        run: |
+          pnpm install
+          node scripts/generate-types.mjs
+
+      - name: Build Tauri
+        working-directory: apps/desktop
+        run: pnpm tauri build ${{ matrix.args }}
+
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c "import json; print(json.load(open('apps/desktop/src-tauri/tauri.conf.json'))['version'])")"
+          SHA="$(git rev-parse --short HEAD)"
+          STAMP="${VERSION}-${SHA}-${{ matrix.name }}"
+          DEST="artifact-out/${STAMP}"
+          mkdir -p "$DEST"
+
+          BUNDLE_ROOT="apps/desktop/src-tauri/target"
+          found_bundle=0
+          while IFS= read -r dir; do
+            found_bundle=1
+            echo "Scanning $dir"
+            find "$dir" -type f \( \
+              -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o \
+              -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o \
+              -name '*.tar.gz' \
+            \) -exec cp -v {} "$DEST/" \;
+            find "$dir" -type d -name '*.app' -exec cp -R {} "$DEST/" \;
+          done < <(find "$BUNDLE_ROOT" -type d -name bundle 2>/dev/null || true)
+
+          if [[ "$found_bundle" -eq 0 ]]; then
+            echo "No bundle directories under $BUNDLE_ROOT" >&2
+            find "$BUNDLE_ROOT" -maxdepth 4 -type d -print || true
+            exit 1
+          fi
+
+          if [[ -z "$(ls -A "$DEST" 2>/dev/null || true)" ]]; then
+            echo "No installer files collected" >&2
+            exit 1
+          fi
+
+          {
+            echo "product=Stillk Lens"
+            echo "version=${VERSION}"
+            echo "commit=${SHA}"
+            echo "platform=${{ matrix.name }}"
+            echo "built_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          } > "$DEST/BUILD.txt"
+
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "Collected:"
+          ls -la "$DEST"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillk-lens-${{ env.STAMP }}
+          path: artifact-out/${{ env.STAMP }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifact-out/${{ env.STAMP }}/*
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
