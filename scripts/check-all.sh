@@ -19,6 +19,7 @@ pnpm -r --if-present typecheck
 pnpm -r --if-present test
 
 echo "==> Rust: fmt / clippy / test (desktop)"
+./scripts/build-engine-sidecar.sh --dev-shim
 (
   cd apps/desktop/src-tauri
   cargo fmt --check
