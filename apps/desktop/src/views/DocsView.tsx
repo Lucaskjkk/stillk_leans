@@ -7,6 +7,7 @@ import {
   defaultChatModel,
 } from "../lib/chatProviders";
 import { groupDocsByLanguage, kindLabel } from "../lib/docsTopics";
+import { invokeErrorMessage } from "../lib/errors";
 import type {
   AiSystemDoc,
   AiSystemDocSection,
@@ -234,9 +235,10 @@ export function DocsView({ analysis, projectId }: Props) {
       .catch((cause: unknown) => {
         if (!cancelled) {
           setAiError(
-            cause instanceof Error
-              ? cause.message
-              : "Não foi possível carregar a documentação com IA.",
+            invokeErrorMessage(
+              cause,
+              "Não foi possível carregar a documentação com IA.",
+            ),
           );
         }
       });
@@ -287,7 +289,7 @@ export function DocsView({ analysis, projectId }: Props) {
       provider,
       apiKey,
       model: chosenModel,
-      baseUrl: provider === "outro" ? url : undefined,
+      baseUrl: provider === "outro" ? url : "",
     };
     setKeyDraft("");
     setConnectedLabel(selectedProvider.label);
@@ -309,9 +311,10 @@ export function DocsView({ analysis, projectId }: Props) {
       setAiSectionId(null);
     } catch (cause: unknown) {
       setAiError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível gerar a documentação com IA.",
+        invokeErrorMessage(
+          cause,
+          "Não foi possível gerar a documentação com IA.",
+        ),
       );
     } finally {
       setAiBusy(false);

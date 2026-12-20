@@ -49,12 +49,20 @@ echo "Using bundle: ${BUNDLE}"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
+if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  echo "NOTE: TAURI_SIGNING_PRIVATE_KEY not set — updater .sig artifacts will not be produced." >&2
+  echo "      export TAURI_SIGNING_PRIVATE_KEY=\"\$HOME/.tauri/stillk-lens.key\"" >&2
+fi
+
 copied=0
 while IFS= read -r -d '' file; do
   cp -R "$file" "$OUT_DIR/"
   copied=$((copied + 1))
 done < <(find "$BUNDLE" \( \
-  -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' \) \
+  -type f \( \
+    -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o \
+    -name '*.deb' -o -name '*.sig' -o -name '*.app.tar.gz' \
+  \) \
   -o -type d -name '*.app' \
 \) -print0 2>/dev/null)
 

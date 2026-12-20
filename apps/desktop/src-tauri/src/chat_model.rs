@@ -9,7 +9,10 @@ use std::time::{Duration, Instant};
 
 const SYSTEM: &str = "Você é o assistente do Stillk Lens. Responda em português, de forma direta. Não invente arquivos nem resultados que a pessoa não tenha escrito.";
 
+const JSON_SYSTEM: &str = "Você documenta sistemas de software a partir de um catálogo estrutural. Responda SOMENTE com JSON válido. Não invente arquivos, funções ou comportamentos que não estejam no catálogo. Escreva textos em português.";
+
 const MAX_REPLY: usize = 16_000;
+const MAX_JSON_REPLY_TOKENS: u32 = 8192;
 
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -113,72 +116,101 @@ pub fn complete(
     connection: Option<&ChatConnection>,
     http: &dyn JsonHttp,
 ) -> Result<String, String> {
+    complete_with_mode(request, connection, http, false)
+}
+
+/// Like [`complete`], but asks the provider for a JSON document (used by AI docs).
+pub fn complete_json(
+    request: &ChatRequest,
+    connection: Option<&ChatConnection>,
+    http: &dyn JsonHttp,
+) -> Result<String, String> {
+    complete_with_mode(request, connection, http, true)
+}
+
+fn complete_with_mode(
+    request: &ChatRequest,
+    connection: Option<&ChatConnection>,
+    http: &dyn JsonHttp,
+    json_mode: bool,
+) -> Result<String, String> {
     let Some(connection) = connection else {
         return Err("modelo não conectado".into());
     };
-    let secret = connection.api_key.trim();
-    if secret.len() < 8 || secret.len() > 4096 || secret.chars().any(|c| c.is_control()) {
-        return Err("chave de API inválida".into());
-    }
+    let secret = sanitize_api_key(&connection.api_key)?;
     let provider = Provider::parse(&connection.provider)?;
     let turns = history(request)?;
     let result = match provider {
-        Provider::Claude => claude(http, secret, &connection.model, &turns),
+        Provider::Claude => claude(http, &secret, &connection.model, &turns, json_mode),
         Provider::Gpt => chat_completions(
             http,
-            secret,
+            &secret,
             "https://api.openai.com/v1/chat/completions",
             model_or(&connection.model, "gpt-5.4-mini")?,
             &turns,
             Provider::Gpt,
+            json_mode,
         ),
-        Provider::Gemini => gemini(http, secret, &connection.model, &turns),
-        Provider::Cursor => cursor(http, secret, &connection.model, &turns),
+        Provider::Gemini => gemini(http, &secret, &connection.model, &turns, json_mode),
+        Provider::Cursor => {
+            if json_mode {
+                return Err(
+                    "o Cursor não serve para gerar a documentação JSON do sistema. Use Gemini, GPT ou Claude."
+                        .into(),
+                );
+            }
+            cursor(http, &secret, &connection.model, &turns)
+        }
         Provider::Mistral => chat_completions(
             http,
-            secret,
+            &secret,
             "https://api.mistral.ai/v1/chat/completions",
             model_or(&connection.model, "mistral-small-latest")?,
             &turns,
             Provider::Mistral,
+            json_mode,
         ),
         Provider::Groq => chat_completions(
             http,
-            secret,
+            &secret,
             "https://api.groq.com/openai/v1/chat/completions",
             model_or(&connection.model, "llama-3.3-70b-versatile")?,
             &turns,
             Provider::Groq,
+            json_mode,
         ),
         Provider::OpenRouter => chat_completions(
             http,
-            secret,
+            &secret,
             "https://openrouter.ai/api/v1/chat/completions",
             model_or(&connection.model, "openai/gpt-5.4-mini")?,
             &turns,
             Provider::OpenRouter,
+            json_mode,
         ),
         Provider::DeepSeek => chat_completions(
             http,
-            secret,
+            &secret,
             "https://api.deepseek.com/chat/completions",
             model_or(&connection.model, "deepseek-chat")?,
             &turns,
             Provider::DeepSeek,
+            json_mode,
         ),
         Provider::Outro => {
             let url = completions_url(&connection.base_url)?;
             chat_completions(
                 http,
-                secret,
+                &secret,
                 &url,
                 model_or(&connection.model, "gpt-5.4-mini")?,
                 &turns,
                 Provider::Outro,
+                json_mode,
             )
         }
     };
-    result.map_err(|error| redact(&error, secret))
+    result.map_err(|error| redact(&error, &secret))
 }
 
 fn claude(
@@ -186,8 +218,11 @@ fn claude(
     secret: &str,
     model: &str,
     turns: &[Turn],
+    json_mode: bool,
 ) -> Result<String, String> {
     let model = model_or(model, "claude-sonnet-5-5")?;
+    let max_tokens = if json_mode { MAX_JSON_REPLY_TOKENS } else { 1200 };
+    let system = if json_mode { JSON_SYSTEM } else { SYSTEM };
     let response = http.exchange(&HttpRequest {
         method: "POST",
         url: "https://api.anthropic.com/v1/messages".into(),
@@ -198,8 +233,8 @@ fn claude(
         ],
         body: Some(json!({
             "model": model,
-            "max_tokens": 1200,
-            "system": SYSTEM,
+            "max_tokens": max_tokens,
+            "system": system,
             "messages": turns.iter().map(|turn| json!({
                 "role": turn.role,
                 "content": turn.content,
@@ -227,29 +262,100 @@ fn gemini(
     secret: &str,
     model: &str,
     turns: &[Turn],
+    json_mode: bool,
 ) -> Result<String, String> {
     let model = model_or(model, "gemini-3.8-flash")?;
     if model.contains('/') || model.contains(':') || model.contains("..") {
         return Err("modelo inválido".into());
     }
-    let url =
-        format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
-    let response = http.exchange(&HttpRequest {
-        method: "POST",
-        url,
-        headers: vec![
-            ("x-goog-api-key", secret.to_string()),
-            ("content-type", "application/json".into()),
-        ],
-        body: Some(json!({
-            "systemInstruction": { "parts": [{ "text": SYSTEM }] },
-            "contents": turns.iter().map(|turn| json!({
+    // Query param avoids ureq rejecting keys with invisible/non-ASCII paste junk in headers.
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={}",
+        url_encode(secret)
+    );
+    let system = if json_mode { JSON_SYSTEM } else { SYSTEM };
+    let mut generation_config = json!({
+        "maxOutputTokens": if json_mode { MAX_JSON_REPLY_TOKENS } else { 1200 },
+    });
+    if json_mode {
+        generation_config["responseMimeType"] = json!("application/json");
+        generation_config["responseSchema"] = json!({
+            "type": "OBJECT",
+            "properties": {
+                "title": { "type": "STRING" },
+                "overview": { "type": "STRING" },
+                "sections": {
+                    "type": "ARRAY",
+                    "items": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "id": { "type": "STRING" },
+                            "title": { "type": "STRING" },
+                            "summary": { "type": "STRING" },
+                            "bullets": {
+                                "type": "ARRAY",
+                                "items": { "type": "STRING" }
+                            },
+                            "related": {
+                                "type": "ARRAY",
+                                "items": { "type": "STRING" }
+                            }
+                        },
+                        "required": ["id", "title", "summary", "bullets", "related"]
+                    }
+                }
+            },
+            "required": ["title", "overview", "sections"]
+        });
+        // Keep replies short enough that thinking (if any) does not eat the output.
+        if model.contains("2.5") {
+            generation_config["thinkingConfig"] = json!({ "thinkingBudget": 0 });
+        } else {
+            generation_config["thinkingConfig"] = json!({ "thinkingLevel": "MINIMAL" });
+        }
+    }
+    let contents: Vec<Value> = turns
+        .iter()
+        .map(|turn| {
+            json!({
                 "role": if turn.role == "assistant" { "model" } else { "user" },
                 "parts": [{ "text": turn.content }],
-            })).collect::<Vec<_>>(),
-            "generationConfig": { "maxOutputTokens": 1200 },
+            })
+        })
+        .collect();
+    let response = http.exchange(&HttpRequest {
+        method: "POST",
+        url: url.clone(),
+        headers: vec![("content-type", "application/json".into())],
+        body: Some(json!({
+            "systemInstruction": { "parts": [{ "text": system }] },
+            "contents": contents.clone(),
+            "generationConfig": generation_config.clone(),
         })),
     })?;
+    // Some models reject thinkingConfig; retry once without it.
+    let response = if json_mode && !(200..300).contains(&response.status) {
+        let detail = error_detail(&response.body).to_lowercase();
+        if detail.contains("thinking") || detail.contains("invalid_argument") {
+            if let Some(object) = generation_config.as_object_mut() {
+                object.remove("thinkingConfig");
+            }
+            http.exchange(&HttpRequest {
+                method: "POST",
+                url,
+                headers: vec![("content-type", "application/json".into())],
+                body: Some(json!({
+                    "systemInstruction": { "parts": [{ "text": system }] },
+                    "contents": contents,
+                    "generationConfig": generation_config,
+                })),
+            })?
+        } else {
+            response
+        }
+    } else {
+        response
+    };
     ensure_ok(Provider::Gemini, &response, secret)?;
     let value: Value = parse_json(&response.body)?;
     let text = value
@@ -258,7 +364,12 @@ fn gemini(
         .map(|parts| {
             parts
                 .iter()
-                .filter_map(|part| part.get("text").and_then(|text| text.as_str()))
+                .filter_map(|part| {
+                    if part.get("thought").and_then(|thought| thought.as_bool()) == Some(true) {
+                        return None;
+                    }
+                    part.get("text").and_then(|text| text.as_str())
+                })
                 .collect::<Vec<_>>()
                 .join("")
         })
@@ -293,6 +404,7 @@ fn chat_completions(
     model: String,
     turns: &[Turn],
     provider: Provider,
+    json_mode: bool,
 ) -> Result<String, String> {
     let mut headers = vec![
         ("authorization", format!("Bearer {secret}")),
@@ -301,22 +413,27 @@ fn chat_completions(
     if provider == Provider::OpenRouter {
         headers.push(("x-title", "Stillk Lens".into()));
     }
-    let mut messages = vec![json!({ "role": "system", "content": SYSTEM })];
+    let system = if json_mode { JSON_SYSTEM } else { SYSTEM };
+    let mut messages = vec![json!({ "role": "system", "content": system })];
     messages.extend(turns.iter().map(|turn| {
         json!({
             "role": turn.role,
             "content": turn.content,
         })
     }));
+    let mut body = json!({
+        "model": model,
+        "messages": messages,
+        "max_tokens": if json_mode { MAX_JSON_REPLY_TOKENS } else { 1200 },
+    });
+    if json_mode && matches!(provider, Provider::Gpt | Provider::Outro | Provider::DeepSeek) {
+        body["response_format"] = json!({ "type": "json_object" });
+    }
     let response = http.exchange(&HttpRequest {
         method: "POST",
         url: url.to_string(),
         headers,
-        body: Some(json!({
-            "model": model,
-            "messages": messages,
-            "max_tokens": 1200,
-        })),
+        body: Some(body),
     })?;
     ensure_ok(provider, &response, secret)?;
     let value: Value = parse_json(&response.body)?;
@@ -464,6 +581,38 @@ fn history(request: &ChatRequest) -> Result<Vec<Turn>, String> {
         return Err("escreva uma mensagem".into());
     }
     Ok(turns)
+}
+
+fn sanitize_api_key(raw: &str) -> Result<String, String> {
+    let trimmed = raw
+        .trim()
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`' | '“' | '”' | '‘' | '’'));
+    let cleaned: String = trimmed
+        .chars()
+        .filter(|c| {
+            let code = *c as u32;
+            (0x21..=0x7E).contains(&code)
+        })
+        .collect();
+    if cleaned.len() < 8 || cleaned.len() > 4096 {
+        return Err(
+            "chave de API inválida. Cole só a chave, sem aspas nem espaços invisíveis.".into(),
+        );
+    }
+    Ok(cleaned)
+}
+
+fn url_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 fn model_or(model: &str, default: &str) -> Result<String, String> {
@@ -669,7 +818,7 @@ mod tests {
     }
 
     #[test]
-    fn gemini_calls_generate_content_with_header_key() {
+    fn gemini_calls_generate_content_with_query_key() {
         let http = Scripted {
             responses: Mutex::new(vec![HttpResponse {
                 status: 200,
@@ -677,22 +826,50 @@ mod tests {
             }]),
             seen: Mutex::new(vec![]),
         };
-        let connection = connection("gemini", "");
+        let mut connection = connection("gemini", "");
+        connection.api_key = "  “sk-test-secret-value”\u{00a0} ".into();
         let answer = complete(&user_request("oi"), Some(&connection), &http).unwrap();
         assert_eq!(answer, "mapa ok");
         let seen = http.seen.lock().unwrap();
         assert_eq!(
             seen[0].url,
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=sk-test-secret-value"
         );
-        assert!(seen[0].headers.iter().any(|(name, value)| {
-            *name == "x-goog-api-key" && value == "sk-test-secret-value"
-        }));
+        assert!(!seen[0].headers.iter().any(|(name, _)| *name == "x-goog-api-key"));
         let body = seen[0].body.as_ref().unwrap();
         assert!(!body.to_string().contains("sk-test-secret-value"));
         assert_eq!(body["contents"][0]["role"], "user");
         assert_eq!(body["contents"][0]["parts"][0]["text"], "oi");
         assert!(body.get("systemInstruction").is_some());
+    }
+
+    #[test]
+    fn gemini_json_mode_requests_schema_and_retries_without_thinking() {
+        let http = Scripted {
+            responses: Mutex::new(vec![
+                HttpResponse {
+                    status: 400,
+                    body: r#"{"error":{"message":"thinkingLevel is not supported"}}"#.into(),
+                },
+                HttpResponse {
+                    status: 200,
+                    body: r#"{"candidates":[{"content":{"parts":[{"text":"{\"title\":\"Sistema\",\"overview\":\"ok\",\"sections\":[]}"}]}}]}"#.into(),
+                },
+            ]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("gemini", "");
+        let answer = complete_json(&user_request("doc"), Some(&connection), &http).unwrap();
+        assert!(answer.contains("Sistema"));
+        let seen = http.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(
+            seen[0].body.as_ref().unwrap()["generationConfig"]["responseMimeType"],
+            "application/json"
+        );
+        assert!(seen[1].body.as_ref().unwrap()["generationConfig"]
+            .get("thinkingConfig")
+            .is_none());
     }
 
     #[test]

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
+  Download,
   Pencil,
+  RefreshCw,
   Settings,
   Trash2,
   UserPlus,
@@ -14,6 +16,7 @@ import type {
   Workspace,
 } from "../lib/types";
 import { enginePing } from "../lib/api";
+import type { UpdaterSnapshot } from "../lib/updater";
 
 type Section = "profile" | "workspace" | "members" | "system";
 
@@ -44,7 +47,7 @@ const sections: Array<{
   {
     id: "system",
     label: "Sistema",
-    hint: "Engine e Postgres",
+    hint: "Atualizações, engine e Postgres",
     icon: Settings,
   },
 ];
@@ -58,6 +61,9 @@ type Props = {
   onAddMember: (email: string) => Promise<void>;
   onRemoveMember: (email: string) => Promise<void>;
   onSaveProjectSettings: (settings: ProjectSettings) => Promise<void>;
+  updater?: UpdaterSnapshot;
+  onCheckUpdate?: () => Promise<unknown>;
+  onInstallUpdate?: () => Promise<void> | void;
 };
 
 export function SettingsView({
@@ -69,6 +75,9 @@ export function SettingsView({
   onAddMember,
   onRemoveMember,
   onSaveProjectSettings,
+  updater,
+  onCheckUpdate,
+  onInstallUpdate,
 }: Props) {
   const [section, setSection] = useState<Section>("profile");
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
@@ -358,6 +367,70 @@ export function SettingsView({
 
             {section === "system" ? (
               <>
+                <div className="settings-update-block">
+                  <p className="muted" style={{ margin: 0 }}>
+                    App:{" "}
+                    {updater?.currentVersion
+                      ? `v${updater.currentVersion}`
+                      : "—"}
+                  </p>
+                  <p className="muted" style={{ margin: 0 }}>
+                    {updater?.phase === "checking"
+                      ? "Procurando atualização…"
+                      : updater?.phase === "available"
+                        ? `Nova versão disponível: v${updater.availableVersion}`
+                        : updater?.phase === "downloading"
+                          ? `Baixando atualização${
+                              updater.progress != null
+                                ? ` (${updater.progress}%)`
+                                : ""
+                            }…`
+                          : updater?.phase === "up-to-date"
+                            ? "Você já está na versão mais recente."
+                            : updater?.phase === "error"
+                              ? `Falha ao atualizar: ${updater.error}`
+                              : "Atualizações são baixadas e instaladas pelo próprio app."}
+                  </p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={
+                        busy ||
+                        !onCheckUpdate ||
+                        updater?.phase === "checking" ||
+                        updater?.phase === "downloading"
+                      }
+                      onClick={() =>
+                        onCheckUpdate &&
+                        run("Verificação concluída.", async () => {
+                          await onCheckUpdate();
+                        })
+                      }
+                    >
+                      <RefreshCw size={14} aria-hidden />
+                      Verificar atualização
+                    </button>
+                    {updater?.phase === "available" ||
+                    updater?.phase === "downloading" ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={
+                          busy ||
+                          !onInstallUpdate ||
+                          updater.phase === "downloading"
+                        }
+                        onClick={() => onInstallUpdate?.()}
+                      >
+                        <Download size={14} aria-hidden />
+                        {updater.phase === "downloading"
+                          ? "Atualizando…"
+                          : "Atualizar agora"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
                 <p className="muted" style={{ margin: 0 }}>
                   Engine: {engineStatus}
                 </p>

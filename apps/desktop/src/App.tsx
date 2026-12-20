@@ -5,10 +5,12 @@ import { Ambient } from "./components/Ambient";
 import { AssistantChat } from "./components/AssistantChat";
 import { ProjectTitleDialog } from "./components/ProjectTitleDialog";
 import { Sidebar } from "./components/Sidebar";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
 import { WorkspacePicker } from "./components/WorkspacePicker";
 import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DependencyGraph } from "./components/DependencyGraph";
+import { useAppUpdater } from "./hooks/useAppUpdater";
 import { WelcomeView } from "./views/WelcomeView";
 import { LoginView } from "./views/LoginView";
 import { RepoConnectView } from "./views/RepoConnectView";
@@ -120,6 +122,13 @@ function App() {
     path: string;
     suggested: string;
   } | null>(null);
+  const {
+    snapshot: updaterSnapshot,
+    checkNow: checkAppUpdate,
+    install: installAppUpdate,
+    dismiss: dismissAppUpdate,
+    showBanner: showUpdateBanner,
+  } = useAppUpdater({ autoCheck: true });
 
   const refreshProjects = useCallback(async () => {
     const epoch = workspaceEpoch.current;
@@ -680,6 +689,15 @@ function App() {
   return (
     <div className="app-root">
       <Ambient />
+      {showUpdateBanner ? (
+        <UpdateBanner
+          snapshot={updaterSnapshot}
+          onInstall={() => {
+            void installAppUpdate();
+          }}
+          onDismiss={dismissAppUpdate}
+        />
+      ) : null}
       <div className="shell">
         <Sidebar
           view={view}
@@ -827,6 +845,11 @@ function App() {
                     onAddMember={onAddMember}
                     onRemoveMember={onRemoveMember}
                     onSaveProjectSettings={onSaveSettings}
+                    updater={updaterSnapshot}
+                    onCheckUpdate={() => checkAppUpdate({ quiet: false })}
+                    onInstallUpdate={() => {
+                      void installAppUpdate();
+                    }}
                   />
                 ) : null}
               </motion.div>

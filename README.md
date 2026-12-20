@@ -41,7 +41,7 @@ uv run --directory engine stillk-engine version
 uv run --directory engine stillk-engine rpc   # JSON-RPC over stdio
 ```
 
-Tag `v*` (or run the Release Desktop workflow) builds Windows (`.exe`/`.msi`), Linux (`.AppImage`/`.deb`) and macOS (`.dmg`/`.app`) with a bundled engine sidecar, publishes a GitHub Release, and keeps Actions artifacts for 90 days.
+Tag `v*` (or run the Release Desktop workflow) builds Windows (`.exe`/`.msi`), Linux (`.AppImage`/`.deb`) and macOS (`.dmg`/`.app`) with a bundled engine sidecar, publishes a GitHub Release (including updater `latest.json`), and keeps Actions artifacts for 90 days. Installed apps update in-place via Tauri updater — see [apps/desktop/README.md](apps/desktop/README.md#auto-updates-windows--macos--linux).
 
 ## Documentation
 

@@ -104,7 +104,7 @@ describe("DocsView", () => {
       provider: "gemini",
       apiKey: "sk-session-secret",
       model: "gemini-3.8-flash",
-      baseUrl: undefined,
+      baseUrl: "",
     });
     expect(await screen.findByText("Visão gerada pela IA")).toBeTruthy();
 

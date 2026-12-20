@@ -74,7 +74,7 @@ pub fn generate(
             content: prompt,
         }],
     };
-    let answer = chat_model::complete(&request, Some(&connection), &UreqHttp)
+    let answer = chat_model::complete_json(&request, Some(&connection), &UreqHttp)
         .map_err(|error| format!("não foi possível gerar a documentação: {error}"))?;
     let mut doc = parse_answer(&answer)?;
     doc.provider = connection.provider.trim().to_string();
@@ -114,7 +114,7 @@ fn generate_with_http(
             content: prompt,
         }],
     };
-    let answer = chat_model::complete(&request, Some(connection), http)?;
+    let answer = chat_model::complete_json(&request, Some(connection), http)?;
     let mut doc = parse_answer(&answer)?;
     doc.provider = connection.provider.clone();
     doc.model = connection.model.clone();

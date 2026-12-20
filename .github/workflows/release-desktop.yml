@@ -105,8 +105,22 @@ jobs:
           ./scripts/build-engine-sidecar.sh "$TRIPLE"
           ls -la apps/desktop/src-tauri/binaries
 
+      - name: Require updater signing key
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          if [[ -z "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ]]; then
+            echo "Missing secret TAURI_SIGNING_PRIVATE_KEY." >&2
+            echo "Generate with: pnpm --filter @stillk/desktop tauri signer generate -w ~/.tauri/stillk-lens.key" >&2
+            echo "Then paste the private key contents into the GitHub Actions secret." >&2
+            exit 1
+          fi
+
       - name: Build Tauri
         working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri build ${{ matrix.args }}
 
       - name: Collect artifacts
@@ -124,13 +138,15 @@ jobs:
           while IFS= read -r dir; do
             found_bundle=1
             echo "Scanning $dir"
-            # Only ship final installers — skip linuxdeploy helpers and deb internals.
+            # Installers + updater signatures / macOS updater tarball.
             find "$dir" -type f \( \
               -path '*/nsis/*.exe' -o \
               -path '*/msi/*.msi' -o \
               -path '*/dmg/*.dmg' -o \
               -path '*/deb/*.deb' -o \
-              -path '*/rpm/*.rpm' \
+              -path '*/rpm/*.rpm' -o \
+              -path '*/macos/*.app.tar.gz' -o \
+              -name '*.sig' \
             \) -exec cp -v {} "$DEST/" \;
             find "$dir" -type f -path '*/appimage/*.AppImage' ! -name 'linuxdeploy*' -exec cp -v {} "$DEST/" \;
             # Zip .app bundles so GitHub Releases can attach them
@@ -184,10 +200,12 @@ jobs:
 
             Includes a bundled `stillk-engine` sidecar (no separate Python/`uv` install required for end users).
 
+            Apps already installed update automatically via the in-app updater (`latest.json`).
+
             ### Downloads
             - **Windows:** `.exe` (NSIS) and `.msi`
             - **Linux:** `.AppImage` and `.deb`
-            - **macOS:** `.dmg` (and `.app.zip`)
+            - **macOS:** `.dmg` (and `.app.zip` / `.app.tar.gz` for updater)
 
             > Unsigned alpha builds — macOS Gatekeeper / Windows SmartScreen may warn on first open.
           files: |
@@ -197,6 +215,49 @@ jobs:
             artifact-out/${{ env.STAMP }}/*.AppImage
             artifact-out/${{ env.STAMP }}/*.deb
             artifact-out/${{ env.STAMP }}/*.zip
+            artifact-out/${{ env.STAMP }}/*.tar.gz
+            artifact-out/${{ env.STAMP }}/*.sig
           fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-updater:
+    name: Publish updater manifest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: stillk-lens-*
+
+      - name: Build latest.json
+        id: manifest
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c "import json; print(json.load(open('apps/desktop/src-tauri/tauri.conf.json'))['version'])")"
+          python scripts/build-updater-manifest.py \
+            --artifacts-dir artifacts \
+            --version "$VERSION" \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --out latest.json \
+            --notes "Stillk Lens ${VERSION}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cat latest.json
+
+      - name: Upload latest.json to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: latest.json
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
