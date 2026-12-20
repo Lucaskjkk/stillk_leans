@@ -77,6 +77,9 @@ describe("AssistantChat", () => {
     await waitFor(() => expect(listChatMessages).toHaveBeenCalled());
 
     fireEvent.change(screen.getByLabelText("Provedor"), { target: { value: "gemini" } });
+    fireEvent.change(screen.getByLabelText("Modelo"), {
+      target: { value: "gemini-3.5-flash-lite" },
+    });
     fireEvent.change(screen.getByLabelText("Chave de API"), { target: { value: secret } });
     fireEvent.click(screen.getByRole("button", { name: "Usar nesta sessão" }));
 
@@ -93,7 +96,7 @@ describe("AssistantChat", () => {
     expect(sendChatMessage).toHaveBeenCalledWith("ws", "oi", {
       provider: "gemini",
       apiKey: secret,
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       baseUrl: undefined,
     });
     expect(await screen.findByText("olá")).toBeTruthy();

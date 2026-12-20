@@ -228,7 +228,7 @@ fn gemini(
     model: &str,
     turns: &[Turn],
 ) -> Result<String, String> {
-    let model = model_or(model, "gemini-2.5-flash")?;
+    let model = model_or(model, "gemini-3.8-flash")?;
     if model.contains('/') || model.contains(':') || model.contains("..") {
         return Err("modelo inválido".into());
     }
@@ -683,7 +683,7 @@ mod tests {
         let seen = http.seen.lock().unwrap();
         assert_eq!(
             seen[0].url,
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
         );
         assert!(seen[0].headers.iter().any(|(name, value)| {
             *name == "x-goog-api-key" && value == "sk-test-secret-value"
