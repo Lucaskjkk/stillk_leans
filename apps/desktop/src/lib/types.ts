@@ -193,6 +193,25 @@ export type ChatReply = {
   modelError?: string | null;
 };
 
+export type ChatProvider =
+  | "claude"
+  | "gpt"
+  | "gemini"
+  | "cursor"
+  | "mistral"
+  | "groq"
+  | "openrouter"
+  | "deepseek"
+  | "outro";
+
+/** Kept in memory for the open window. Never written by the app. */
+export type ChatConnection = {
+  provider: ChatProvider;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+};
+
 export type OnboardingStep =
   | "welcome"
   | "login"

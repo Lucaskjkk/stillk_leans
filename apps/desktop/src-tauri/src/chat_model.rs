@@ -1,0 +1,726 @@
+//! Calls a model with a key that exists only for this request.
+//!
+//! The key is a header, never part of the URL, never written to SQLite,
+//! and stripped out of any error text before it leaves this module.
+
+use crate::chat::{ChatConnection, ChatRequest};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+const SYSTEM: &str = "Você é o assistente do Stillk Lens. Responda em português, de forma direta. Não invente arquivos nem resultados que a pessoa não tenha escrito.";
+
+const MAX_REPLY: usize = 16_000;
+
+#[derive(Clone)]
+pub struct HttpRequest {
+    pub method: &'static str,
+    pub url: String,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Option<Value>,
+}
+
+pub struct HttpResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+pub trait JsonHttp {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, String>;
+}
+
+pub struct UreqHttp;
+
+impl JsonHttp for UreqHttp {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        let agent = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(45))
+            .redirects(0)
+            .build();
+        let mut call = agent.request(request.method, &request.url);
+        for (name, value) in &request.headers {
+            call = call.set(name, value);
+        }
+        let result = if let Some(body) = &request.body {
+            call.send_json(body.clone())
+        } else {
+            call.call()
+        };
+        match result {
+            Ok(response) => Ok(HttpResponse {
+                status: response.status(),
+                body: response.into_string().unwrap_or_default(),
+            }),
+            Err(ureq::Error::Status(status, response)) => Ok(HttpResponse {
+                status,
+                body: response.into_string().unwrap_or_default(),
+            }),
+            Err(error) => Err(format!("não foi possível falar com o provedor ({error})")),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Provider {
+    Claude,
+    Gpt,
+    Gemini,
+    Cursor,
+    Mistral,
+    Groq,
+    OpenRouter,
+    DeepSeek,
+    Outro,
+}
+
+impl Provider {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value.trim() {
+            "claude" => Ok(Self::Claude),
+            "gpt" => Ok(Self::Gpt),
+            "gemini" => Ok(Self::Gemini),
+            "cursor" => Ok(Self::Cursor),
+            "mistral" => Ok(Self::Mistral),
+            "groq" => Ok(Self::Groq),
+            "openrouter" => Ok(Self::OpenRouter),
+            "deepseek" => Ok(Self::DeepSeek),
+            "outro" => Ok(Self::Outro),
+            _ => Err("provedor desconhecido".into()),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Gpt => "GPT",
+            Self::Gemini => "Gemini",
+            Self::Cursor => "Cursor",
+            Self::Mistral => "Mistral",
+            Self::Groq => "Groq",
+            Self::OpenRouter => "OpenRouter",
+            Self::DeepSeek => "DeepSeek",
+            Self::Outro => "O provedor",
+        }
+    }
+}
+
+struct Turn {
+    role: String,
+    content: String,
+}
+
+pub fn complete(
+    request: &ChatRequest,
+    connection: Option<&ChatConnection>,
+    http: &dyn JsonHttp,
+) -> Result<String, String> {
+    let Some(connection) = connection else {
+        return Err("modelo não conectado".into());
+    };
+    let secret = connection.api_key.trim();
+    if secret.len() < 8 || secret.len() > 4096 || secret.chars().any(|c| c.is_control()) {
+        return Err("chave de API inválida".into());
+    }
+    let provider = Provider::parse(&connection.provider)?;
+    let turns = history(request)?;
+    let result = match provider {
+        Provider::Claude => claude(http, secret, &connection.model, &turns),
+        Provider::Gpt => chat_completions(
+            http,
+            secret,
+            "https://api.openai.com/v1/chat/completions",
+            model_or(&connection.model, "gpt-5.4-mini")?,
+            &turns,
+            Provider::Gpt,
+        ),
+        Provider::Gemini => gemini(http, secret, &connection.model, &turns),
+        Provider::Cursor => cursor(http, secret, &connection.model, &turns),
+        Provider::Mistral => chat_completions(
+            http,
+            secret,
+            "https://api.mistral.ai/v1/chat/completions",
+            model_or(&connection.model, "mistral-small-latest")?,
+            &turns,
+            Provider::Mistral,
+        ),
+        Provider::Groq => chat_completions(
+            http,
+            secret,
+            "https://api.groq.com/openai/v1/chat/completions",
+            model_or(&connection.model, "llama-3.3-70b-versatile")?,
+            &turns,
+            Provider::Groq,
+        ),
+        Provider::OpenRouter => chat_completions(
+            http,
+            secret,
+            "https://openrouter.ai/api/v1/chat/completions",
+            model_or(&connection.model, "openai/gpt-5.4-mini")?,
+            &turns,
+            Provider::OpenRouter,
+        ),
+        Provider::DeepSeek => chat_completions(
+            http,
+            secret,
+            "https://api.deepseek.com/chat/completions",
+            model_or(&connection.model, "deepseek-chat")?,
+            &turns,
+            Provider::DeepSeek,
+        ),
+        Provider::Outro => {
+            let url = completions_url(&connection.base_url)?;
+            chat_completions(
+                http,
+                secret,
+                &url,
+                model_or(&connection.model, "gpt-5.4-mini")?,
+                &turns,
+                Provider::Outro,
+            )
+        }
+    };
+    result.map_err(|error| redact(&error, secret))
+}
+
+fn claude(
+    http: &dyn JsonHttp,
+    secret: &str,
+    model: &str,
+    turns: &[Turn],
+) -> Result<String, String> {
+    let model = model_or(model, "claude-sonnet-5-5")?;
+    let response = http.exchange(&HttpRequest {
+        method: "POST",
+        url: "https://api.anthropic.com/v1/messages".into(),
+        headers: vec![
+            ("x-api-key", secret.to_string()),
+            ("anthropic-version", "2023-06-01".into()),
+            ("content-type", "application/json".into()),
+        ],
+        body: Some(json!({
+            "model": model,
+            "max_tokens": 1200,
+            "system": SYSTEM,
+            "messages": turns.iter().map(|turn| json!({
+                "role": turn.role,
+                "content": turn.content,
+            })).collect::<Vec<_>>(),
+        })),
+    })?;
+    ensure_ok(Provider::Claude, &response, secret)?;
+    let value: Value = parse_json(&response.body)?;
+    let text = value
+        .get("content")
+        .and_then(|content| content.as_array())
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|block| block.get("text").and_then(|text| text.as_str()))
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .unwrap_or_default();
+    nonempty(&text, "Claude")
+}
+
+fn gemini(
+    http: &dyn JsonHttp,
+    secret: &str,
+    model: &str,
+    turns: &[Turn],
+) -> Result<String, String> {
+    let model = model_or(model, "gemini-2.5-flash")?;
+    if model.contains('/') || model.contains(':') || model.contains("..") {
+        return Err("modelo inválido".into());
+    }
+    let url =
+        format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+    let response = http.exchange(&HttpRequest {
+        method: "POST",
+        url,
+        headers: vec![
+            ("x-goog-api-key", secret.to_string()),
+            ("content-type", "application/json".into()),
+        ],
+        body: Some(json!({
+            "systemInstruction": { "parts": [{ "text": SYSTEM }] },
+            "contents": turns.iter().map(|turn| json!({
+                "role": if turn.role == "assistant" { "model" } else { "user" },
+                "parts": [{ "text": turn.content }],
+            })).collect::<Vec<_>>(),
+            "generationConfig": { "maxOutputTokens": 1200 },
+        })),
+    })?;
+    ensure_ok(Provider::Gemini, &response, secret)?;
+    let value: Value = parse_json(&response.body)?;
+    let text = value
+        .pointer("/candidates/0/content/parts")
+        .and_then(|parts| parts.as_array())
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|part| part.get("text").and_then(|text| text.as_str()))
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .unwrap_or_default();
+    nonempty(&text, "Gemini")
+}
+
+fn chat_completions(
+    http: &dyn JsonHttp,
+    secret: &str,
+    url: &str,
+    model: String,
+    turns: &[Turn],
+    provider: Provider,
+) -> Result<String, String> {
+    let mut headers = vec![
+        ("authorization", format!("Bearer {secret}")),
+        ("content-type", "application/json".into()),
+    ];
+    if provider == Provider::OpenRouter {
+        headers.push(("x-title", "Stillk Lens".into()));
+    }
+    let mut messages = vec![json!({ "role": "system", "content": SYSTEM })];
+    messages.extend(turns.iter().map(|turn| {
+        json!({
+            "role": turn.role,
+            "content": turn.content,
+        })
+    }));
+    let response = http.exchange(&HttpRequest {
+        method: "POST",
+        url: url.to_string(),
+        headers,
+        body: Some(json!({
+            "model": model,
+            "messages": messages,
+            "max_tokens": 1200,
+        })),
+    })?;
+    ensure_ok(provider, &response, secret)?;
+    let value: Value = parse_json(&response.body)?;
+    let text = openai_text(&value);
+    nonempty(&text, provider.label())
+}
+
+fn cursor(
+    http: &dyn JsonHttp,
+    secret: &str,
+    model: &str,
+    turns: &[Turn],
+) -> Result<String, String> {
+    let mut body = json!({
+        "prompt": { "text": cursor_prompt(turns) },
+        "mode": "plan",
+        "autoCreatePR": false,
+        "name": "Stillk Lens"
+    });
+    if !model.trim().is_empty() {
+        let model = model_or(model, "composer-2.5")?;
+        body["model"] = json!({ "id": model });
+    }
+    let created = http.exchange(&HttpRequest {
+        method: "POST",
+        url: "https://api.cursor.com/v1/agents".into(),
+        headers: vec![
+            ("authorization", format!("Bearer {secret}")),
+            ("content-type", "application/json".into()),
+        ],
+        body: Some(body),
+    })?;
+    ensure_ok(Provider::Cursor, &created, secret)?;
+    let created_json: Value = parse_json(&created.body)?;
+    let agent_id = created_json
+        .pointer("/agent/id")
+        .and_then(|id| id.as_str())
+        .unwrap_or("");
+    let run_id = created_json
+        .pointer("/run/id")
+        .and_then(|id| id.as_str())
+        .unwrap_or("");
+    if !safe_id(agent_id) || !safe_id(run_id) {
+        return Err("O Cursor não devolveu um agente válido.".into());
+    }
+    let started = Instant::now();
+    let text = loop {
+        let run = http.exchange(&HttpRequest {
+            method: "GET",
+            url: format!("https://api.cursor.com/v1/agents/{agent_id}/runs/{run_id}"),
+            headers: vec![("authorization", format!("Bearer {secret}"))],
+            body: None,
+        })?;
+        ensure_ok(Provider::Cursor, &run, secret)?;
+        let run_json: Value = parse_json(&run.body)?;
+        let status = run_json
+            .get("status")
+            .and_then(|status| status.as_str())
+            .unwrap_or("");
+        if matches!(status, "FINISHED" | "ERROR" | "CANCELLED" | "EXPIRED") {
+            let answer = run_json
+                .get("result")
+                .and_then(|result| result.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if status != "FINISHED" || answer.is_empty() {
+                let _ = delete_cursor_agent(http, secret, agent_id);
+                return Err("O Cursor não concluiu a resposta.".into());
+            }
+            break answer;
+        }
+        if started.elapsed() > Duration::from_secs(110) {
+            let _ = delete_cursor_agent(http, secret, agent_id);
+            return Err("O Cursor ainda está respondendo. Tente de novo em instantes.".into());
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    };
+    let _ = delete_cursor_agent(http, secret, agent_id);
+    nonempty(&text, "Cursor")
+}
+
+fn delete_cursor_agent(http: &dyn JsonHttp, secret: &str, agent_id: &str) -> Result<(), String> {
+    let response = http.exchange(&HttpRequest {
+        method: "DELETE",
+        url: format!("https://api.cursor.com/v1/agents/{agent_id}"),
+        headers: vec![("authorization", format!("Bearer {secret}"))],
+        body: None,
+    })?;
+    if !(200..300).contains(&response.status) {
+        return Err(provider_error(Provider::Cursor, &response, secret));
+    }
+    Ok(())
+}
+
+fn cursor_prompt(turns: &[Turn]) -> String {
+    let mut prompt = String::from(
+        "Responda em português, só com o texto da resposta. Não altere arquivos, não rode comandos e não abra pull request.\n\n",
+    );
+    prompt.push_str(SYSTEM);
+    prompt.push_str("\n\nConversa:\n");
+    for turn in turns {
+        let who = if turn.role == "assistant" {
+            "Assistente"
+        } else {
+            "Pessoa"
+        };
+        prompt.push_str(who);
+        prompt.push_str(": ");
+        prompt.push_str(&turn.content);
+        prompt.push('\n');
+    }
+    prompt
+}
+
+fn history(request: &ChatRequest) -> Result<Vec<Turn>, String> {
+    let mut turns: Vec<Turn> = Vec::new();
+    let recent: Vec<_> = request.messages.iter().rev().take(24).collect();
+    for message in recent.into_iter().rev() {
+        let role = match message.role.as_str() {
+            "assistant" => "assistant",
+            "user" => "user",
+            _ => continue,
+        };
+        let content = message.content.trim();
+        if content.is_empty() {
+            continue;
+        }
+        if let Some(last) = turns.last_mut() {
+            if last.role == role {
+                last.content.push_str("\n\n");
+                last.content.push_str(content);
+                continue;
+            }
+        }
+        turns.push(Turn {
+            role: role.to_string(),
+            content: content.to_string(),
+        });
+    }
+    while turns.first().is_some_and(|turn| turn.role == "assistant") {
+        turns.remove(0);
+    }
+    if turns.last().is_none_or(|turn| turn.role != "user") {
+        return Err("escreva uma mensagem".into());
+    }
+    Ok(turns)
+}
+
+fn model_or(model: &str, default: &str) -> Result<String, String> {
+    let model = if model.trim().is_empty() {
+        default
+    } else {
+        model.trim()
+    };
+    if model.len() > 120
+        || !model
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._:-".contains(c))
+    {
+        return Err("modelo inválido".into());
+    }
+    Ok(model.to_string())
+}
+
+fn completions_url(base: &str) -> Result<String, String> {
+    let base = base.trim().trim_end_matches('/');
+    if !base.starts_with("https://") {
+        return Err("a URL precisa começar com https://".into());
+    }
+    let rest = &base["https://".len()..];
+    if rest.is_empty()
+        || rest.contains('@')
+        || rest.contains(' ')
+        || rest.contains('\\')
+        || base.len() > 300
+    {
+        return Err("URL inválida".into());
+    }
+    if base.ends_with("/chat/completions") {
+        Ok(base.to_string())
+    } else {
+        Ok(format!("{base}/chat/completions"))
+    }
+}
+
+fn ensure_ok(provider: Provider, response: &HttpResponse, secret: &str) -> Result<(), String> {
+    if (200..300).contains(&response.status) {
+        Ok(())
+    } else {
+        Err(provider_error(provider, response, secret))
+    }
+}
+
+fn provider_error(provider: Provider, response: &HttpResponse, secret: &str) -> String {
+    let detail = error_detail(&response.body);
+    let detail = redact(&detail, secret);
+    let detail: String = detail.chars().take(180).collect();
+    if detail.is_empty() {
+        format!(
+            "{} recusou a chamada ({}).",
+            provider.label(),
+            response.status
+        )
+    } else {
+        format!(
+            "{} recusou a chamada ({}). {}",
+            provider.label(),
+            response.status,
+            detail
+        )
+    }
+}
+
+fn error_detail(body: &str) -> String {
+    if let Ok(value) = serde_json::from_str::<Value>(body) {
+        if let Some(message) = value
+            .pointer("/error/message")
+            .and_then(|message| message.as_str())
+        {
+            return message.to_string();
+        }
+        if let Some(message) = value.get("message").and_then(|message| message.as_str()) {
+            return message.to_string();
+        }
+    }
+    body.trim().to_string()
+}
+
+fn parse_json(body: &str) -> Result<Value, String> {
+    serde_json::from_str(body).map_err(|_| "o provedor devolveu uma resposta inválida".to_string())
+}
+
+fn openai_text(value: &Value) -> String {
+    let content = value.pointer("/choices/0/message/content");
+    match content {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|part| {
+                part.get("text")
+                    .and_then(|text| text.as_str())
+                    .or_else(|| part.as_str())
+            })
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    }
+}
+
+fn nonempty(text: &str, provider: &str) -> Result<String, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(format!("{provider} não devolveu texto."));
+    }
+    let mut clipped: String = trimmed.chars().take(MAX_REPLY).collect();
+    if trimmed.chars().count() > MAX_REPLY {
+        clipped.push_str("\n…");
+    }
+    Ok(clipped)
+}
+
+fn safe_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 80
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub fn redact(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_string();
+    }
+    text.replace(secret, "[chave]")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::ChatTurn;
+    use std::sync::Mutex;
+
+    struct Scripted {
+        responses: Mutex<Vec<HttpResponse>>,
+        seen: Mutex<Vec<HttpRequest>>,
+    }
+
+    impl JsonHttp for Scripted {
+        fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+            self.seen.lock().unwrap().push(request.clone());
+            let mut responses = self.responses.lock().unwrap();
+            if responses.is_empty() {
+                Err("sem resposta programada".into())
+            } else {
+                Ok(responses.remove(0))
+            }
+        }
+    }
+
+    fn user_request(text: &str) -> ChatRequest {
+        ChatRequest {
+            messages: vec![ChatTurn {
+                role: "user".into(),
+                content: text.into(),
+            }],
+        }
+    }
+
+    fn connection(provider: &str, base_url: &str) -> ChatConnection {
+        ChatConnection {
+            provider: provider.into(),
+            api_key: "sk-test-secret-value".into(),
+            model: String::new(),
+            base_url: base_url.into(),
+        }
+    }
+
+    #[test]
+    fn disconnected_model_does_not_call_the_network() {
+        let http = Scripted {
+            responses: Mutex::new(vec![]),
+            seen: Mutex::new(vec![]),
+        };
+        let error = complete(&user_request("oi"), None, &http).unwrap_err();
+        assert_eq!(error, "modelo não conectado");
+        assert!(http.seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn claude_key_stays_in_the_header_and_out_of_the_body() {
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 200,
+                body: r#"{"content":[{"type":"text","text":"olá"}]}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("claude", "");
+        let answer = complete(&user_request("oi"), Some(&connection), &http).unwrap();
+        assert_eq!(answer, "olá");
+        let seen = http.seen.lock().unwrap();
+        assert_eq!(seen[0].url, "https://api.anthropic.com/v1/messages");
+        assert!(seen[0]
+            .headers
+            .iter()
+            .any(|(name, value)| *name == "x-api-key" && value == "sk-test-secret-value"));
+        let body = seen[0].body.as_ref().unwrap().to_string();
+        assert!(!body.contains("sk-test-secret-value"));
+    }
+
+    #[test]
+    fn provider_error_hides_the_key() {
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 401,
+                body: r#"{"error":{"message":"invalid sk-test-secret-value"}}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("gpt", "");
+        let error = complete(&user_request("oi"), Some(&connection), &http).unwrap_err();
+        assert!(error.contains("[chave]"));
+        assert!(!error.contains("sk-test-secret-value"));
+        let seen = http.seen.lock().unwrap();
+        assert_eq!(seen[0].url, "https://api.openai.com/v1/chat/completions");
+    }
+
+    #[test]
+    fn custom_url_must_be_https_and_known_providers_ignore_it() {
+        assert!(completions_url("http://evil.example/v1").is_err());
+        assert!(completions_url("https://user:pass@evil.example/v1").is_err());
+        assert_eq!(
+            completions_url("https://api.exemplo.com/v1").unwrap(),
+            "https://api.exemplo.com/v1/chat/completions"
+        );
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 200,
+                body: r#"{"choices":[{"message":{"content":"ok"}}]}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let mut connection = connection("gpt", "https://evil.example/v1");
+        connection.model = "gpt-5.4-mini".into();
+        complete(&user_request("oi"), Some(&connection), &http).unwrap();
+        assert_eq!(
+            http.seen.lock().unwrap()[0].url,
+            "https://api.openai.com/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn cursor_uses_a_repo_free_agent_and_deletes_it() {
+        let http = Scripted {
+            responses: Mutex::new(vec![
+                HttpResponse {
+                    status: 200,
+                    body: r#"{"agent":{"id":"bc-1"},"run":{"id":"run-1","status":"CREATING"}}"#
+                        .into(),
+                },
+                HttpResponse {
+                    status: 200,
+                    body: r#"{"id":"run-1","status":"FINISHED","result":"pronto"}"#.into(),
+                },
+                HttpResponse {
+                    status: 200,
+                    body: String::new(),
+                },
+            ]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("cursor", "");
+        let answer = complete(&user_request("oi"), Some(&connection), &http).unwrap();
+        assert_eq!(answer, "pronto");
+        let seen = http.seen.lock().unwrap();
+        assert_eq!(seen[0].method, "POST");
+        assert_eq!(seen[0].url, "https://api.cursor.com/v1/agents");
+        let body = seen[0].body.as_ref().unwrap();
+        assert!(body.get("repos").is_none());
+        assert_eq!(body["autoCreatePR"], false);
+        assert!(!body.to_string().contains("sk-test-secret-value"));
+        assert_eq!(seen[1].method, "GET");
+        assert_eq!(seen[2].method, "DELETE");
+        assert_eq!(seen[2].url, "https://api.cursor.com/v1/agents/bc-1");
+    }
+}
