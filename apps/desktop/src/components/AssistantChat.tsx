@@ -14,9 +14,9 @@ type ProviderOption = {
 };
 
 const PROVIDERS: ProviderOption[] = [
+  { id: "gemini", label: "Gemini", model: "gemini-2.5-flash" },
   { id: "claude", label: "Claude", model: "claude-sonnet-5-5" },
   { id: "gpt", label: "GPT", model: "gpt-5.4-mini" },
-  { id: "gemini", label: "Gemini", model: "gemini-2.5-flash" },
   { id: "cursor", label: "Cursor", model: "" },
   { id: "mistral", label: "Mistral", model: "mistral-small-latest" },
   { id: "groq", label: "Groq", model: "llama-3.3-70b-versatile" },
@@ -32,7 +32,7 @@ export function AssistantChat({ workspaceId }: Props) {
   const [modelNote, setModelNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [provider, setProvider] = useState<ChatProvider>("claude");
+  const [provider, setProvider] = useState<ChatProvider>("gemini");
   const [model, setModel] = useState(PROVIDERS[0].model);
   const [baseUrl, setBaseUrl] = useState("");
   const [keyDraft, setKeyDraft] = useState("");
@@ -214,6 +214,11 @@ export function AssistantChat({ workspaceId }: Props) {
                     onChange={(event) => setBaseUrl(event.target.value)}
                   />
                 </label>
+              ) : null}
+              {provider === "gemini" ? (
+                <p className="ai-chat-empty">
+                  Use uma chave do Google AI Studio. O modelo padrão é gemini-2.5-flash.
+                </p>
               ) : null}
               {provider === "cursor" ? (
                 <p className="ai-chat-empty">

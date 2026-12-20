@@ -263,7 +263,27 @@ fn gemini(
                 .join("")
         })
         .unwrap_or_default();
+    if !text.trim().is_empty() {
+        return nonempty(&text, "Gemini");
+    }
+    if let Some(reason) = gemini_block_reason(&value) {
+        return Err(format!("Gemini bloqueou a resposta ({reason})."));
+    }
     nonempty(&text, "Gemini")
+}
+
+fn gemini_block_reason(value: &Value) -> Option<String> {
+    let candidate = value
+        .pointer("/candidates/0/finishReason")
+        .and_then(|reason| reason.as_str())
+        .filter(|reason| !matches!(*reason, "STOP" | "MAX_TOKENS" | ""));
+    if let Some(reason) = candidate {
+        return Some(reason.to_string());
+    }
+    value
+        .pointer("/promptFeedback/blockReason")
+        .and_then(|reason| reason.as_str())
+        .map(|reason| reason.to_string())
 }
 
 fn chat_completions(
@@ -646,6 +666,48 @@ mod tests {
             .any(|(name, value)| *name == "x-api-key" && value == "sk-test-secret-value"));
         let body = seen[0].body.as_ref().unwrap().to_string();
         assert!(!body.contains("sk-test-secret-value"));
+    }
+
+    #[test]
+    fn gemini_calls_generate_content_with_header_key() {
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 200,
+                body: r#"{"candidates":[{"content":{"parts":[{"text":"mapa ok"}]}}]}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("gemini", "");
+        let answer = complete(&user_request("oi"), Some(&connection), &http).unwrap();
+        assert_eq!(answer, "mapa ok");
+        let seen = http.seen.lock().unwrap();
+        assert_eq!(
+            seen[0].url,
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        );
+        assert!(seen[0].headers.iter().any(|(name, value)| {
+            *name == "x-goog-api-key" && value == "sk-test-secret-value"
+        }));
+        let body = seen[0].body.as_ref().unwrap();
+        assert!(!body.to_string().contains("sk-test-secret-value"));
+        assert_eq!(body["contents"][0]["role"], "user");
+        assert_eq!(body["contents"][0]["parts"][0]["text"], "oi");
+        assert!(body.get("systemInstruction").is_some());
+    }
+
+    #[test]
+    fn gemini_reports_blocked_candidates() {
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 200,
+                body: r#"{"candidates":[{"finishReason":"SAFETY"}]}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("gemini", "");
+        let error = complete(&user_request("oi"), Some(&connection), &http).unwrap_err();
+        assert!(error.contains("bloqueou"));
+        assert!(error.contains("SAFETY"));
     }
 
     #[test]

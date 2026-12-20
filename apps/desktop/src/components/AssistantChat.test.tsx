@@ -76,12 +76,12 @@ describe("AssistantChat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abrir assistente" }));
     await waitFor(() => expect(listChatMessages).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByLabelText("Provedor"), { target: { value: "gpt" } });
+    fireEvent.change(screen.getByLabelText("Provedor"), { target: { value: "gemini" } });
     fireEvent.change(screen.getByLabelText("Chave de API"), { target: { value: secret } });
     fireEvent.click(screen.getByRole("button", { name: "Usar nesta sessão" }));
 
     expect(screen.queryByLabelText("Chave de API")).toBeNull();
-    expect(screen.getByText("GPT")).toBeTruthy();
+    expect(screen.getByText("Gemini")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toContain(secret);
 
     fireEvent.change(screen.getByLabelText("Mensagem para o assistente"), {
@@ -91,9 +91,9 @@ describe("AssistantChat", () => {
 
     await waitFor(() => expect(sendChatMessage).toHaveBeenCalled());
     expect(sendChatMessage).toHaveBeenCalledWith("ws", "oi", {
-      provider: "gpt",
+      provider: "gemini",
       apiKey: secret,
-      model: "gpt-5.4-mini",
+      model: "gemini-2.5-flash",
       baseUrl: undefined,
     });
     expect(await screen.findByText("olá")).toBeTruthy();
