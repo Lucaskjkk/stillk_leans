@@ -212,6 +212,25 @@ export type ChatConnection = {
   baseUrl?: string;
 };
 
+export type AiSystemDocSection = {
+  id: string;
+  title: string;
+  summary: string;
+  bullets?: string[];
+  related?: string[];
+};
+
+export type AiSystemDoc = {
+  title: string;
+  overview: string;
+  sections: AiSystemDocSection[];
+  provider: string;
+  model: string;
+  generatedAt: string;
+  runId?: string | null;
+  docCount: number;
+};
+
 export type OnboardingStep =
   | "welcome"
   | "login"

@@ -255,6 +255,12 @@ pub(crate) fn apply_schema(conn: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS idx_entities_run_kind ON entities(run_id, kind);
         CREATE INDEX IF NOT EXISTS idx_entities_qname ON entities(qualified_name);
         CREATE INDEX IF NOT EXISTS idx_documents_title ON documents(title);
+        CREATE TABLE IF NOT EXISTS ai_system_docs (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          doc_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
         "#,
     )
     .map_err(|e| format!("migrate sqlite: {e}"))?;
@@ -268,6 +274,14 @@ pub(crate) fn apply_schema(conn: &Connection) -> Result<(), String> {
           value TEXT NOT NULL
         )",
         [],
+    );
+    let _ = conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ai_system_docs (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          doc_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );",
     );
     migrate_workspace_scope(conn)?;
     Ok(())

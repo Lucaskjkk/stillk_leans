@@ -3280,9 +3280,88 @@ a {
   min-width: 0;
 }
 
+.docs-mode {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+  margin-bottom: 0.35rem;
+}
+
+.docs-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: 10px;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.docs-mode-btn:hover {
+  color: inherit;
+}
+
+.docs-mode-btn.active {
+  background: rgba(57, 230, 126, 0.12);
+  color: inherit;
+}
+
 .docs-toolbar .field {
   flex: 1;
   min-width: 0;
+}
+
+.docs-ai-panel {
+  padding: 0.75rem 0.8rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.docs-ai-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.docs-ai-head strong {
+  font-size: 0.92rem;
+}
+
+.docs-ai-head span {
+  color: var(--muted-foreground);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.docs-ai-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.docs-ai-connected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.docs-ai-generate {
+  width: 100%;
+}
+
+.docs-ai-sections {
+  padding: 0.35rem 0.4rem 0.45rem;
 }
 
 .docs-count {

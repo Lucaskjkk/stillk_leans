@@ -797,7 +797,10 @@ function App() {
                   <DependencyGraph analysis={scopedAnalysis} busy={busy} />
                 ) : null}
                 {workspaceFocused && view === "docs" ? (
-                  <DocsView analysis={scopedAnalysis} />
+                  <DocsView
+                    analysis={scopedAnalysis}
+                    projectId={scopedProject?.id}
+                  />
                 ) : null}
                 {workspaceFocused && view === "impact" ? (
                   <ImpactView

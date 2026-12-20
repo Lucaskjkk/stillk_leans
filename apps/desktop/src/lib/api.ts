@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AiSystemDoc,
   AnalysisResult,
   AuthSession,
   ChatConnection,
@@ -229,6 +230,19 @@ export async function sendChatMessage(
     content,
     connection: connection ?? null,
   });
+}
+
+export async function getAiSystemDocs(
+  projectId: string,
+): Promise<AiSystemDoc | null> {
+  return invoke("get_ai_system_docs", { projectId });
+}
+
+export async function generateAiSystemDocs(
+  projectId: string,
+  connection: ChatConnection,
+): Promise<AiSystemDoc> {
+  return invoke("generate_ai_system_docs", { projectId, connection });
 }
 
 export async function summarizeProjectInterconnect(

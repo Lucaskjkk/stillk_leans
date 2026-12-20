@@ -1,3 +1,4 @@
+mod ai_docs;
 mod analyze;
 mod chat;
 mod chat_model;
@@ -325,6 +326,23 @@ fn send_chat_message(
 }
 
 #[tauri::command]
+fn get_ai_system_docs(
+    db: tauri::State<DbState>,
+    project_id: String,
+) -> Result<Option<ai_docs::AiSystemDoc>, String> {
+    ai_docs::get(&db, &project_id)
+}
+
+#[tauri::command]
+fn generate_ai_system_docs(
+    db: tauri::State<DbState>,
+    project_id: String,
+    connection: chat::ChatConnection,
+) -> Result<ai_docs::AiSystemDoc, String> {
+    ai_docs::generate(&db, &project_id, connection)
+}
+
+#[tauri::command]
 fn summarize_project_interconnect(
     db: tauri::State<DbState>,
     project_id: String,
@@ -376,7 +394,9 @@ pub fn run() {
             summarize_interconnect_cmd,
             summarize_project_interconnect,
             list_chat_messages,
-            send_chat_message
+            send_chat_message,
+            get_ai_system_docs,
+            generate_ai_system_docs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

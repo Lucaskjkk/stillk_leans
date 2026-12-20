@@ -1,11 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, FileText } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, FileText, Sparkles } from "lucide-react";
+import { generateAiSystemDocs, getAiSystemDocs } from "../lib/api";
+import {
+  CHAT_PROVIDERS,
+  chatProviderById,
+  defaultChatModel,
+} from "../lib/chatProviders";
 import { groupDocsByLanguage, kindLabel } from "../lib/docsTopics";
-import type { AnalysisResult, DocEntity } from "../lib/types";
+import type {
+  AiSystemDoc,
+  AiSystemDocSection,
+  AnalysisResult,
+  ChatConnection,
+  ChatProvider,
+  DocEntity,
+} from "../lib/types";
 
 type Props = {
   analysis: AnalysisResult | null;
+  projectId?: string | null;
 };
+
+type DocsMode = "structural" | "ai";
 
 function shortTitle(title: string): string {
   const parts = title.split(".").filter(Boolean);
@@ -86,11 +102,106 @@ function DocDetail({ doc }: { doc: DocEntity }) {
   );
 }
 
-export function DocsView({ analysis }: Props) {
+function AiSectionDetail({
+  doc,
+  section,
+}: {
+  doc: AiSystemDoc;
+  section: AiSystemDocSection | null;
+}) {
+  if (!section) {
+    return (
+      <>
+        <div className="panel-header docs-detail-head">
+          <div className="docs-detail-title">
+            <p className="page-kicker">sistema · ia</p>
+            <h3>{doc.title}</h3>
+            <p className="muted docs-qualified">
+              Gerado com {doc.provider}
+              {doc.model ? ` · ${doc.model}` : ""} · {doc.docCount} docs
+              estruturais
+            </p>
+          </div>
+          <div className="docs-detail-badges">
+            <span className="badge accent">IA</span>
+          </div>
+        </div>
+        <div className="panel-body docs-detail-body">
+          <section>
+            <h4>Visão do sistema</h4>
+            <p>{doc.overview}</p>
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  const bullets = section.bullets ?? [];
+  const related = section.related ?? [];
+
+  return (
+    <>
+      <div className="panel-header docs-detail-head">
+        <div className="docs-detail-title">
+          <p className="page-kicker">sistema · ia</p>
+          <h3>{section.title}</h3>
+          <p className="muted docs-qualified">{doc.title}</p>
+        </div>
+        <div className="docs-detail-badges">
+          <span className="badge accent">IA</span>
+        </div>
+      </div>
+      <div className="panel-body docs-detail-body">
+        {section.summary ? (
+          <section>
+            <h4>Resumo</h4>
+            <p>{section.summary}</p>
+          </section>
+        ) : null}
+        {bullets.length > 0 ? (
+          <section>
+            <h4>Detalhes</h4>
+            <ul>
+              {bullets.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {related.length > 0 ? (
+          <section>
+            <h4>Docs relacionados</h4>
+            <ul>
+              {related.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+export function DocsView({ analysis, projectId }: Props) {
+  const [mode, setMode] = useState<DocsMode>("structural");
   const [query, setQuery] = useState("");
   const [openLanguage, setOpenLanguage] = useState<string | null>(null);
   const [openTopic, setOpenTopic] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const [aiDoc, setAiDoc] = useState<AiSystemDoc | null>(null);
+  const [aiSectionId, setAiSectionId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [provider, setProvider] = useState<ChatProvider>("gemini");
+  const [model, setModel] = useState(defaultChatModel(CHAT_PROVIDERS[0]));
+  const [customModel, setCustomModel] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [keyDraft, setKeyDraft] = useState("");
+  const sessionRef = useRef<ChatConnection | null>(null);
+  const [connectedLabel, setConnectedLabel] = useState<string | null>(null);
+  const selectedProvider = chatProviderById(provider);
 
   const languages = useMemo(
     () =>
@@ -110,6 +221,30 @@ export function DocsView({ analysis }: Props) {
     }
   }, [languages, openLanguage]);
 
+  useEffect(() => {
+    setAiDoc(null);
+    setAiSectionId(null);
+    setAiError(null);
+    if (!projectId || mode !== "ai") return;
+    let cancelled = false;
+    getAiSystemDocs(projectId)
+      .then((doc) => {
+        if (!cancelled) setAiDoc(doc);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setAiError(
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível carregar a documentação com IA.",
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, mode]);
+
   const selected = useMemo(() => {
     for (const language of languages) {
       for (const topic of language.topics) {
@@ -120,140 +255,406 @@ export function DocsView({ analysis }: Props) {
     return null;
   }, [languages, selectedId]);
 
+  const selectedAiSection = useMemo(() => {
+    if (!aiDoc || !aiSectionId) return null;
+    return aiDoc.sections.find((section) => section.id === aiSectionId) ?? null;
+  }, [aiDoc, aiSectionId]);
+
   if (!analysis) {
     return <p className="muted">Rode uma análise para gerar documentação.</p>;
   }
 
   const total = analysis.documents?.length ?? 0;
 
+  const connect = (event: FormEvent) => {
+    event.preventDefault();
+    const apiKey = keyDraft.trim();
+    if (apiKey.length < 8) {
+      setAiError("Cole a chave de API.");
+      return;
+    }
+    const url = baseUrl.trim();
+    if (provider === "outro" && !url.startsWith("https://")) {
+      setAiError("A URL precisa começar com https://");
+      return;
+    }
+    const chosenModel = provider === "outro" ? customModel.trim() : model;
+    if (provider === "outro" && !chosenModel) {
+      setAiError("Informe o modelo da API.");
+      return;
+    }
+    sessionRef.current = {
+      provider,
+      apiKey,
+      model: chosenModel,
+      baseUrl: provider === "outro" ? url : undefined,
+    };
+    setKeyDraft("");
+    setConnectedLabel(selectedProvider.label);
+    setAiError(null);
+  };
+
+  const generate = async () => {
+    if (!projectId || aiBusy) return;
+    const session = sessionRef.current;
+    if (!session) {
+      setAiError("Conecte um provedor para gerar a documentação com IA.");
+      return;
+    }
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const doc = await generateAiSystemDocs(projectId, session);
+      setAiDoc(doc);
+      setAiSectionId(null);
+    } catch (cause: unknown) {
+      setAiError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível gerar a documentação com IA.",
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   return (
     <div className="docs-screen">
       <div className="docs-toolbar">
-        <div className="field">
-          <label htmlFor="doc-search">Pesquisar documentação</label>
-          <input
-            id="doc-search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="página, componente, função…"
-          />
+        <div className="docs-mode" role="tablist" aria-label="Modo da documentação">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "structural"}
+            className={`docs-mode-btn${mode === "structural" ? " active" : ""}`}
+            onClick={() => setMode("structural")}
+          >
+            Estrutural
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "ai"}
+            className={`docs-mode-btn${mode === "ai" ? " active" : ""}`}
+            onClick={() => setMode("ai")}
+          >
+            <Sparkles size={13} />
+            Sistema (IA)
+          </button>
         </div>
-        <p className="docs-count">
-          {languages.length}{" "}
-          {languages.length === 1 ? "linguagem" : "linguagens"} · {total}{" "}
-          {total === 1 ? "documento" : "documentos"}
-        </p>
+        {mode === "structural" ? (
+          <>
+            <div className="field">
+              <label htmlFor="doc-search">Pesquisar documentação</label>
+              <input
+                id="doc-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="página, componente, função…"
+              />
+            </div>
+            <p className="docs-count">
+              {languages.length}{" "}
+              {languages.length === 1 ? "linguagem" : "linguagens"} · {total}{" "}
+              {total === 1 ? "documento" : "documentos"}
+            </p>
+          </>
+        ) : (
+          <p className="docs-count">
+            Detalhes de todos os docs do sistema, gerados com IA
+          </p>
+        )}
       </div>
 
-      <div className="docs-split">
-        <aside className="docs-rail" aria-label="Linguagens da documentação">
-          {languages.length === 0 ? (
-            <p className="docs-empty">Nenhuma linguagem encontrada.</p>
-          ) : (
-            languages.map((language) => {
-              const languageOpen = openLanguage === language.id;
-              return (
-                <section key={language.id} className="docs-language">
+      {mode === "structural" ? (
+        <div className="docs-split">
+          <aside className="docs-rail" aria-label="Linguagens da documentação">
+            {languages.length === 0 ? (
+              <p className="docs-empty">Nenhuma linguagem encontrada.</p>
+            ) : (
+              languages.map((language) => {
+                const languageOpen = openLanguage === language.id;
+                return (
+                  <section key={language.id} className="docs-language">
+                    <button
+                      type="button"
+                      className={`docs-language-toggle${languageOpen ? " open" : ""}`}
+                      aria-expanded={languageOpen}
+                      onClick={() => {
+                        setOpenLanguage((current) =>
+                          current === language.id ? null : language.id,
+                        );
+                        setOpenTopic(null);
+                      }}
+                    >
+                      <ChevronDown size={14} className="docs-topic-chevron" />
+                      <span className="docs-topic-copy">
+                        <strong>{language.title}</strong>
+                        <span>
+                          {language.docCount === 0
+                            ? "Identificada, sem documentos"
+                            : "Abra para ver os documentos"}
+                        </span>
+                      </span>
+                      <span className="docs-topic-count">{language.docCount}</span>
+                    </button>
+                    {languageOpen ? (
+                      <div className="docs-language-body">
+                        {language.topics.length === 0 ? (
+                          <p className="docs-empty">Nenhum documento nesta linguagem.</p>
+                        ) : (
+                          language.topics.map((topic) => {
+                            const topicKey = `${language.id}:${topic.id}`;
+                            const topicOpen = openTopic === topicKey;
+                            return (
+                              <section key={topicKey} className="docs-topic">
+                                <button
+                                  type="button"
+                                  className={`docs-topic-toggle${topicOpen ? " open" : ""}`}
+                                  aria-expanded={topicOpen}
+                                  onClick={() =>
+                                    setOpenTopic((current) =>
+                                      current === topicKey ? null : topicKey,
+                                    )
+                                  }
+                                >
+                                  <ChevronDown size={14} className="docs-topic-chevron" />
+                                  <span className="docs-topic-copy">
+                                    <strong>{topic.title}</strong>
+                                    <span>{topic.blurb}</span>
+                                  </span>
+                                  <span className="docs-topic-count">
+                                    {topic.docs.length}
+                                  </span>
+                                </button>
+                                {topicOpen ? (
+                                  <div className="docs-topic-list">
+                                    {topic.docs.map((doc) => {
+                                      const active = selected?.entity_id === doc.entity_id;
+                                      const kind = String(doc.body_json?.kind || "doc");
+                                      return (
+                                        <button
+                                          key={doc.entity_id}
+                                          type="button"
+                                          className={`docs-item${active ? " active" : ""}`}
+                                          onClick={() => setSelectedId(doc.entity_id)}
+                                        >
+                                          <FileText size={14} />
+                                          <span className="docs-item-copy">
+                                            <strong>{shortTitle(doc.title)}</strong>
+                                            <span>{doc.title}</span>
+                                          </span>
+                                          <span className="badge">{kindLabel(kind)}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
+                              </section>
+                            );
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })
+            )}
+          </aside>
+
+          <div className="panel docs-detail">
+            {selected ? (
+              <DocDetail doc={selected} />
+            ) : (
+              <div className="panel-body docs-placeholder">
+                <strong>Escolha uma linguagem</strong>
+                <p className="muted">
+                  Todas as linguagens do projeto aparecem primeiro. Abra uma delas,
+                  depois o tópico, e só então o documento.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="docs-split">
+          <aside className="docs-rail" aria-label="Documentação do sistema com IA">
+            {!projectId ? (
+              <p className="docs-empty">Selecione um projeto para gerar a visão com IA.</p>
+            ) : (
+              <>
+                <section className="docs-language docs-ai-panel">
+                  <div className="docs-ai-head">
+                    <strong>Gerar com IA</strong>
+                    <span>
+                      Usa o catálogo estrutural. A chave fica só nesta sessão.
+                    </span>
+                  </div>
+                  {connectedLabel ? (
+                    <div className="docs-ai-connected">
+                      <span>{connectedLabel}</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          sessionRef.current = null;
+                          setConnectedLabel(null);
+                        }}
+                      >
+                        Trocar
+                      </button>
+                    </div>
+                  ) : (
+                    <form className="docs-ai-connect" onSubmit={connect}>
+                      <label className="field">
+                        <span>Provedor</span>
+                        <select
+                          aria-label="Provedor da documentação IA"
+                          value={provider}
+                          onChange={(event) => {
+                            const next = event.target.value as ChatProvider;
+                            const option = chatProviderById(next);
+                            setProvider(option.id);
+                            setModel(defaultChatModel(option));
+                            if (option.id !== "outro") setCustomModel("");
+                          }}
+                        >
+                          {CHAT_PROVIDERS.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {provider === "outro" ? (
+                        <label className="field">
+                          <span>Modelo</span>
+                          <input
+                            aria-label="Modelo da documentação IA"
+                            value={customModel}
+                            placeholder="nome-do-modelo"
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(event) => setCustomModel(event.target.value)}
+                          />
+                        </label>
+                      ) : (
+                        <label className="field">
+                          <span>Modelo</span>
+                          <select
+                            aria-label="Modelo da documentação IA"
+                            value={model}
+                            onChange={(event) => setModel(event.target.value)}
+                          >
+                            {selectedProvider.models.map((option) => (
+                              <option key={option.id || "default"} value={option.id}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {provider === "outro" ? (
+                        <label className="field">
+                          <span>URL da API</span>
+                          <input
+                            aria-label="URL da API da documentação IA"
+                            value={baseUrl}
+                            placeholder="https://api.exemplo.com/v1"
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(event) => setBaseUrl(event.target.value)}
+                          />
+                        </label>
+                      ) : null}
+                      <label className="field">
+                        <span>Chave de API</span>
+                        <input
+                          aria-label="Chave de API da documentação IA"
+                          type="password"
+                          value={keyDraft}
+                          autoComplete="off"
+                          spellCheck={false}
+                          onChange={(event) => setKeyDraft(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={keyDraft.trim().length < 8}
+                      >
+                        Usar nesta sessão
+                      </button>
+                    </form>
+                  )}
                   <button
                     type="button"
-                    className={`docs-language-toggle${languageOpen ? " open" : ""}`}
-                    aria-expanded={languageOpen}
-                    onClick={() => {
-                      setOpenLanguage((current) =>
-                        current === language.id ? null : language.id,
-                      );
-                      setOpenTopic(null);
-                    }}
+                    className="btn btn-primary docs-ai-generate"
+                    disabled={aiBusy || !connectedLabel}
+                    onClick={() => void generate()}
                   >
-                    <ChevronDown size={14} className="docs-topic-chevron" />
-                    <span className="docs-topic-copy">
-                      <strong>{language.title}</strong>
-                      <span>
-                        {language.docCount === 0
-                          ? "Identificada, sem documentos"
-                          : "Abra para ver os documentos"}
-                      </span>
-                    </span>
-                    <span className="docs-topic-count">{language.docCount}</span>
+                    {aiBusy
+                      ? "Gerando…"
+                      : aiDoc
+                        ? "Atualizar documentação"
+                        : "Gerar documentação do sistema"}
                   </button>
-                  {languageOpen ? (
-                    <div className="docs-language-body">
-                      {language.topics.length === 0 ? (
-                        <p className="docs-empty">Nenhum documento nesta linguagem.</p>
-                      ) : (
-                        language.topics.map((topic) => {
-                          const topicKey = `${language.id}:${topic.id}`;
-                          const topicOpen = openTopic === topicKey;
-                          return (
-                            <section key={topicKey} className="docs-topic">
-                              <button
-                                type="button"
-                                className={`docs-topic-toggle${topicOpen ? " open" : ""}`}
-                                aria-expanded={topicOpen}
-                                onClick={() =>
-                                  setOpenTopic((current) =>
-                                    current === topicKey ? null : topicKey,
-                                  )
-                                }
-                              >
-                                <ChevronDown size={14} className="docs-topic-chevron" />
-                                <span className="docs-topic-copy">
-                                  <strong>{topic.title}</strong>
-                                  <span>{topic.blurb}</span>
-                                </span>
-                                <span className="docs-topic-count">
-                                  {topic.docs.length}
-                                </span>
-                              </button>
-                              {topicOpen ? (
-                                <div className="docs-topic-list">
-                                  {topic.docs.map((doc) => {
-                                    const active = selected?.entity_id === doc.entity_id;
-                                    const kind = String(doc.body_json?.kind || "doc");
-                                    return (
-                                      <button
-                                        key={doc.entity_id}
-                                        type="button"
-                                        className={`docs-item${active ? " active" : ""}`}
-                                        onClick={() => setSelectedId(doc.entity_id)}
-                                      >
-                                        <FileText size={14} />
-                                        <span className="docs-item-copy">
-                                          <strong>{shortTitle(doc.title)}</strong>
-                                          <span>{doc.title}</span>
-                                        </span>
-                                        <span className="badge">{kindLabel(kind)}</span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              ) : null}
-                            </section>
-                          );
-                        })
-                      )}
-                    </div>
-                  ) : null}
+                  {aiError ? <p className="toast-error">{aiError}</p> : null}
                 </section>
-              );
-            })
-          )}
-        </aside>
 
-        <div className="panel docs-detail">
-          {selected ? (
-            <DocDetail doc={selected} />
-          ) : (
-            <div className="panel-body docs-placeholder">
-              <strong>Escolha uma linguagem</strong>
-              <p className="muted">
-                Todas as linguagens do projeto aparecem primeiro. Abra uma delas,
-                depois o tópico, e só então o documento.
-              </p>
-            </div>
-          )}
+                {aiDoc ? (
+                  <section className="docs-language">
+                    <button
+                      type="button"
+                      className={`docs-item${aiSectionId === null ? " active" : ""}`}
+                      onClick={() => setAiSectionId(null)}
+                    >
+                      <Sparkles size={14} />
+                      <span className="docs-item-copy">
+                        <strong>Visão geral</strong>
+                        <span>{aiDoc.title}</span>
+                      </span>
+                    </button>
+                    <div className="docs-topic-list docs-ai-sections">
+                      {aiDoc.sections.map((section) => {
+                        const active = aiSectionId === section.id;
+                        return (
+                          <button
+                            key={section.id}
+                            type="button"
+                            className={`docs-item${active ? " active" : ""}`}
+                            onClick={() => setAiSectionId(section.id)}
+                          >
+                            <FileText size={14} />
+                            <span className="docs-item-copy">
+                              <strong>{section.title}</strong>
+                              <span>{section.summary || "Seção do sistema"}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ) : null}
+              </>
+            )}
+          </aside>
+
+          <div className="panel docs-detail">
+            {aiDoc ? (
+              <AiSectionDetail doc={aiDoc} section={selectedAiSection} />
+            ) : (
+              <div className="panel-body docs-placeholder">
+                <strong>Documentação do sistema com IA</strong>
+                <p className="muted">
+                  Conecte um provedor e gere uma visão com os detalhes de todos os
+                  docs estruturais do projeto. O código-fonte não é enviado.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
