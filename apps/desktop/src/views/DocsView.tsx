@@ -570,6 +570,13 @@ export function DocsView({ analysis, projectId }: Props) {
                           />
                         </label>
                       ) : null}
+                      {provider === "gemini" ? (
+                        <p className="docs-empty">
+                          Crie uma chave em aistudio.google.com/apikey. As novas
+                          costumam começar com AQ. Chaves AIza antigas podem ser
+                          recusadas.
+                        </p>
+                      ) : null}
                       <label className="field">
                         <span>Chave de API</span>
                         <input

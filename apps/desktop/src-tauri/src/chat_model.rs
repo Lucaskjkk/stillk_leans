@@ -268,11 +268,8 @@ fn gemini(
     if model.contains('/') || model.contains(':') || model.contains("..") {
         return Err("modelo inválido".into());
     }
-    // Query param avoids ureq rejecting keys with invisible/non-ASCII paste junk in headers.
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={}",
-        url_encode(secret)
-    );
+    let url =
+        format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
     let system = if json_mode { JSON_SYSTEM } else { SYSTEM };
     let mut generation_config = json!({
         "maxOutputTokens": if json_mode { MAX_JSON_REPLY_TOKENS } else { 1200 },
@@ -323,10 +320,14 @@ fn gemini(
             })
         })
         .collect();
+    let gemini_headers = vec![
+        ("x-goog-api-key", secret.to_string()),
+        ("content-type", "application/json".into()),
+    ];
     let response = http.exchange(&HttpRequest {
         method: "POST",
         url: url.clone(),
-        headers: vec![("content-type", "application/json".into())],
+        headers: gemini_headers.clone(),
         body: Some(json!({
             "systemInstruction": { "parts": [{ "text": system }] },
             "contents": contents.clone(),
@@ -336,14 +337,18 @@ fn gemini(
     // Some models reject thinkingConfig; retry once without it.
     let response = if json_mode && !(200..300).contains(&response.status) {
         let detail = error_detail(&response.body).to_lowercase();
-        if detail.contains("thinking") || detail.contains("invalid_argument") {
+        let thinking_issue = detail.contains("thinking")
+            || detail.contains("thinkinglevel")
+            || detail.contains("thinkingbudget")
+            || detail.contains("thinking_config");
+        if thinking_issue {
             if let Some(object) = generation_config.as_object_mut() {
                 object.remove("thinkingConfig");
             }
             http.exchange(&HttpRequest {
                 method: "POST",
                 url,
-                headers: vec![("content-type", "application/json".into())],
+                headers: gemini_headers,
                 body: Some(json!({
                     "systemInstruction": { "parts": [{ "text": system }] },
                     "contents": contents,
@@ -584,10 +589,37 @@ fn history(request: &ChatRequest) -> Result<Vec<Turn>, String> {
 }
 
 fn sanitize_api_key(raw: &str) -> Result<String, String> {
-    let trimmed = raw
+    let mut text = raw.replace(['\u{00a0}', '\u{200b}', '\u{feff}'], "");
+    text = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("")
+        .to_string();
+    for prefix in [
+        "Bearer ",
+        "bearer ",
+        "x-goog-api-key:",
+        "X-Goog-Api-Key:",
+        "GEMINI_API_KEY=",
+        "GOOGLE_API_KEY=",
+        "API_KEY=",
+        "api_key=",
+        "key=",
+    ] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            text = rest.trim().to_string();
+        }
+    }
+    text = text
         .trim()
-        .trim_matches(|c| matches!(c, '"' | '\'' | '`' | '“' | '”' | '‘' | '’'));
-    let cleaned: String = trimmed
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`' | '“' | '”' | '‘' | '’' | ',' | ';'))
+        .to_string();
+    // Keep a single token if the paste included extra words.
+    if let Some(token) = text.split_whitespace().next() {
+        text = token.to_string();
+    }
+    let cleaned: String = text
         .chars()
         .filter(|c| {
             let code = *c as u32;
@@ -596,23 +628,10 @@ fn sanitize_api_key(raw: &str) -> Result<String, String> {
         .collect();
     if cleaned.len() < 8 || cleaned.len() > 4096 {
         return Err(
-            "chave de API inválida. Cole só a chave, sem aspas nem espaços invisíveis.".into(),
+            "chave de API inválida. Cole só a chave do Google AI Studio, sem aspas.".into(),
         );
     }
     Ok(cleaned)
-}
-
-fn url_encode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }
 
 fn model_or(model: &str, default: &str) -> Result<String, String> {
@@ -663,6 +682,18 @@ fn ensure_ok(provider: Provider, response: &HttpResponse, secret: &str) -> Resul
 fn provider_error(provider: Provider, response: &HttpResponse, secret: &str) -> String {
     let detail = error_detail(&response.body);
     let detail = redact(&detail, secret);
+    let lower = detail.to_lowercase();
+    if provider == Provider::Gemini
+        && (lower.contains("api key not valid")
+            || lower.contains("api_key_invalid")
+            || lower.contains("invalid api key")
+            || lower.contains("api key expired")
+            || lower.contains("permission denied")
+            || response.status == 401
+            || response.status == 403)
+    {
+        return "Chave do Gemini inválida ou sem permissão. Crie uma chave nova em aistudio.google.com/apikey (as atuais costumam começar com AQ.), espere cerca de 1 minuto e cole só a chave. Chaves AIza antigas sem restrição podem ser recusadas.".into();
+    }
     let detail: String = detail.chars().take(180).collect();
     if detail.is_empty() {
         format!(
@@ -818,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    fn gemini_calls_generate_content_with_query_key() {
+    fn gemini_calls_generate_content_with_header_key() {
         let http = Scripted {
             responses: Mutex::new(vec![HttpResponse {
                 status: 200,
@@ -827,20 +858,38 @@ mod tests {
             seen: Mutex::new(vec![]),
         };
         let mut connection = connection("gemini", "");
-        connection.api_key = "  “sk-test-secret-value”\u{00a0} ".into();
+        connection.api_key = "  GEMINI_API_KEY=“AQ.AbCdEfGhIjKlMnOp”\u{00a0} ".into();
         let answer = complete(&user_request("oi"), Some(&connection), &http).unwrap();
         assert_eq!(answer, "mapa ok");
         let seen = http.seen.lock().unwrap();
         assert_eq!(
             seen[0].url,
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=sk-test-secret-value"
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
         );
-        assert!(!seen[0].headers.iter().any(|(name, _)| *name == "x-goog-api-key"));
+        assert!(seen[0].headers.iter().any(|(name, value)| {
+            *name == "x-goog-api-key" && value == "AQ.AbCdEfGhIjKlMnOp"
+        }));
         let body = seen[0].body.as_ref().unwrap();
-        assert!(!body.to_string().contains("sk-test-secret-value"));
+        assert!(!body.to_string().contains("AQ.AbCdEfGhIjKlMnOp"));
         assert_eq!(body["contents"][0]["role"], "user");
         assert_eq!(body["contents"][0]["parts"][0]["text"], "oi");
         assert!(body.get("systemInstruction").is_some());
+    }
+
+    #[test]
+    fn gemini_invalid_key_explains_how_to_fix() {
+        let http = Scripted {
+            responses: Mutex::new(vec![HttpResponse {
+                status: 400,
+                body: r#"{"error":{"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"#.into(),
+            }]),
+            seen: Mutex::new(vec![]),
+        };
+        let connection = connection("gemini", "");
+        let error = complete(&user_request("oi"), Some(&connection), &http).unwrap_err();
+        assert!(error.contains("aistudio.google.com/apikey"));
+        assert!(error.contains("AQ."));
+        assert!(!error.contains("sk-test-secret-value"));
     }
 
     #[test]

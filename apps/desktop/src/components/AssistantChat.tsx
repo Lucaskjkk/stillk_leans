@@ -228,7 +228,7 @@ export function AssistantChat({ workspaceId }: Props) {
               ) : null}
               {provider === "gemini" ? (
                 <p className="ai-chat-empty">
-                  Use uma chave do Google AI Studio.
+                  Use uma chave nova do Google AI Studio (aistudio.google.com/apikey). As atuais costumam começar com AQ.
                 </p>
               ) : null}
               {provider === "cursor" ? (
